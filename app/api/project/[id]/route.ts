@@ -19,6 +19,24 @@ import { isValidObjectId } from "@/lib/utils/validation";
 import { logger } from "@/lib/utils/logger";
 import { requireValidClient } from "@/lib/utils/client-validation";
 import { logActivity, extractUserInfo } from "@/lib/utils/activity-logger";
+import { safeRedisDelCache, safeRedisKeysCache } from "@/lib/utils/redis-helpers";
+
+// GET /api/project caches each project and the per-company lists for 24h, and
+// GET /api/completion caches the project's completed flag, which the app reads,
+// so every write here has to clear them or the old data keeps being served.
+const clearProjectCache = async (projectId: string, clientId?: string) => {
+  try {
+    const listKeys = await safeRedisKeysCache(clientId ? `projects:${clientId}*` : "projects:*");
+    await safeRedisDelCache(
+      `project:${projectId}`,
+      `completion:project:none:${projectId}`,
+      `completion:project:${projectId}`,
+      ...listKeys
+    );
+  } catch (error) {
+    logger.error("Failed to clear project cache", { projectId, error });
+  }
+};
 
 // Type for project document
 interface ProjectDocument {
@@ -219,6 +237,7 @@ export const DELETE = async (
       }
 
       logger.info(`Successfully completed cascading delete for project ${id}`);
+      await clearProjectCache(id, project.clientId?.toString());
 
       // Log activity for project deletion (after successful deletion)
       const userInfo = extractUserInfo(req);
@@ -486,6 +505,8 @@ export const PUT = async (
     } else {
       logger.warn('No user info available for update activity logging - skipping activity log');
     }
+
+    await clearProjectCache(id, updatedProject.clientId?.toString());
 
     return successResponse(updatedProject, "Project updated successfully");
   } catch (error: unknown) {

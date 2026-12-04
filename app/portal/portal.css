@@ -1,0 +1,452 @@
+/*
+ * Owner portal design system.
+ *
+ * Scoped to .portal-theme (set on <body> while the portal is open, see
+ * components/portal/body-class.tsx) so the rest of the app keeps its own look.
+ * The shadcn components read the same variables, so buttons, inputs, dialogs
+ * and menus all follow these tokens.
+ *
+ * Type, spacing and radii come from one modular scale (14px UI text, 16px
+ * spacing unit). Colour is semantic, with light, dark and increased-contrast
+ * values chosen by the operating system.
+ * Brand: the steel blue of the Xsite logo (#2E6287 / #78C0D8).
+ */
+
+/* ------------------------------------------------------------------ tokens */
+
+.portal-theme {
+  color-scheme: light;
+
+  /* Spacing scale */
+  --space-3xs: 0.236rem; /*  3.8px */
+  --space-2xs: 0.382rem; /*  6.1px */
+  --space-xs: 0.618rem; /*  9.9px */
+  --space-md: 1rem; /* 16px   */
+  --space-lg: 1.618rem; /* 25.9px */
+  --space-xl: 2.618rem; /* 41.9px */
+  --space-2xl: 4.236rem; /* 67.8px */
+
+  /* Type scale (px at a 16px root) */
+  --fs-caption: 0.6875rem; /* 11.0 */
+  --fs-label: 0.7295rem; /* 11.7 */
+  --fs-subheading: 0.775rem; /* 12.4 */
+  --fs-callout: 0.8238rem; /* 13.2 controls */
+  --fs-body: 0.875rem; /* 14.0  base */
+  --fs-heading: 0.987rem; /* 15.8 */
+  --fs-title3: 1.113rem; /* 17.8 */
+  --fs-title2: 1.4158rem; /* 22.7 page titles */
+  --fs-title1: 1.8007rem; /* 28.8 metrics */
+
+  /* Radius = font-size / line-height of the content it wraps */
+  --radius-field: 0.541rem; /* 14 × 0.618 */
+  --radius-card: 0.776rem; /* heading 15.8 / 1.272 */
+  --radius-frame: 1rem;
+
+  /* Colour (light) */
+  --canvas: 210 22% 96.5%;
+  --surface: 0 0% 100%;
+  --background: 0 0% 100%;
+  --foreground: 220 24% 12%;
+  --card: 0 0% 100%;
+  --card-foreground: 220 24% 12%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 220 24% 12%;
+  --primary: 204 52% 32%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 210 18% 95%;
+  --secondary-foreground: 220 24% 12%;
+  --muted: 210 18% 96%;
+  --muted-foreground: 216 12% 44%;
+  --accent: 210 18% 95%;
+  --accent-foreground: 220 24% 12%;
+  --destructive: 0 72% 45%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 214 16% 89%;
+  --separator: 214 16% 91%;
+  --input: 214 14% 82%;
+  --ring: 204 52% 42%;
+  --radius: 0.541rem;
+
+  --label-secondary: 217 16% 32%;
+  --label-tertiary: 216 9% 46%;
+  --fill: 210 18% 94.5%;
+  --fill-strong: 214 16% 88%;
+
+  --brand-50: 204 60% 96%;
+  --brand-100: 204 56% 90%;
+  --brand-500: 201 64% 41%;
+  --brand-ink: 204 56% 25%;
+
+  --danger: 0 72% 45%;
+  --danger-soft: 0 86% 97%;
+  --danger-line: 0 76% 88%;
+  --success: 158 84% 25%;
+  --success-soft: 152 60% 95%;
+  --success-line: 152 48% 82%;
+  --warning: 30 92% 33%;
+  --warning-soft: 45 100% 95%;
+  --warning-line: 42 88% 80%;
+
+  /* Shadows: multi-layer, always with a 1px contact shadow */
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.04), 0 0 1px rgb(16 24 40 / 0.1);
+  --shadow-md: 0 4px 6px rgb(16 24 40 / 0.06), 0 2px 4px rgb(16 24 40 / 0.08), 0 0 1px rgb(16 24 40 / 0.3);
+  --shadow-lg: 0 11px 15px -3px rgb(16 24 40 / 0.1), 0 2px 6px rgb(16 24 40 / 0.06), 0 0 1px rgb(16 24 40 / 0.3);
+
+  /* Toasts follow the surface colours */
+  --toastify-color-light: hsl(var(--popover));
+  --toastify-text-color-light: hsl(var(--popover-foreground));
+
+  background: hsl(var(--canvas));
+  color: hsl(var(--foreground));
+  font-size: var(--fs-body);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  text-rendering: optimizeLegibility;
+}
+
+/* Dark appearance follows the system; there is deliberately no in-app switch */
+@media (prefers-color-scheme: dark) {
+  .portal-theme {
+    color-scheme: dark;
+
+    --canvas: 220 13% 6%;
+    --surface: 220 12% 9%;
+    --background: 220 11% 12%;
+    --foreground: 210 20% 93%;
+    --card: 220 11% 11.5%;
+    --card-foreground: 210 20% 93%;
+    --popover: 220 11% 14%;
+    --popover-foreground: 210 20% 93%;
+    --primary: 200 62% 64%;
+    --primary-foreground: 205 52% 10%;
+    --secondary: 220 9% 16%;
+    --secondary-foreground: 210 20% 93%;
+    --muted: 220 9% 15%;
+    --muted-foreground: 216 10% 64%;
+    --accent: 220 9% 17%;
+    --accent-foreground: 210 20% 93%;
+    --destructive: 0 72% 54%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 9% 19%;
+    --separator: 220 9% 17%;
+    --input: 220 8% 27%;
+    --ring: 200 62% 64%;
+
+    --label-secondary: 216 14% 78%;
+    --label-tertiary: 216 8% 58%;
+    --fill: 220 9% 16%;
+    --fill-strong: 220 8% 23%;
+
+    --brand-50: 204 40% 14%;
+    --brand-100: 204 40% 22%;
+    --brand-500: 199 64% 60%;
+    --brand-ink: 199 72% 80%;
+
+    --danger: 0 86% 70%;
+    --danger-soft: 0 45% 12%;
+    --danger-line: 0 42% 26%;
+    --success: 152 55% 55%;
+    --success-soft: 152 40% 10%;
+    --success-line: 152 34% 22%;
+    --warning: 38 92% 60%;
+    --warning-soft: 38 50% 10%;
+    --warning-line: 38 44% 24%;
+
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3), 0 0 1px rgb(0 0 0 / 0.5);
+    --shadow-md: 0 4px 6px rgb(0 0 0 / 0.3), 0 2px 4px rgb(0 0 0 / 0.32), 0 0 1px rgb(0 0 0 / 0.7);
+    --shadow-lg: 0 11px 15px -3px rgb(0 0 0 / 0.42), 0 2px 6px rgb(0 0 0 / 0.3), 0 0 1px rgb(0 0 0 / 0.7);
+  }
+}
+
+/* Increase Contrast: stronger secondary text, separators and control borders */
+@media (prefers-contrast: more) {
+  .portal-theme {
+    --muted-foreground: 216 18% 30%;
+    --label-secondary: 217 22% 22%;
+    --label-tertiary: 216 14% 36%;
+    --border: 214 14% 62%;
+    --separator: 214 14% 70%;
+    --input: 214 14% 50%;
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  .portal-theme {
+    --muted-foreground: 216 14% 80%;
+    --label-secondary: 216 18% 88%;
+    --label-tertiary: 216 10% 72%;
+    --border: 220 8% 42%;
+    --separator: 220 8% 36%;
+    --input: 220 8% 54%;
+  }
+}
+
+/* ------------------------------------------------------------------- base */
+
+.portal-theme ::selection {
+  background: hsl(var(--brand-100));
+}
+
+/* Numbers line up in tables, metrics and money */
+.portal-theme .num {
+  font-variant-numeric: tabular-nums;
+}
+
+.portal-theme .scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--border)) transparent;
+}
+
+/* Icon strokes: 1.75px at UI sizes. Zero specificity so stroke-[n] utilities still win. */
+:where(.portal-theme svg.lucide) {
+  stroke-width: 1.75;
+}
+
+/* Visible keyboard focus on everything custom */
+.portal-theme a:focus-visible,
+.portal-theme [role="tab"]:focus-visible,
+.portal-theme .state-layer:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.portal-theme .skip-link {
+  position: absolute;
+  left: var(--space-md);
+  top: -100px;
+  z-index: 60;
+  padding: 0.486em 1em;
+  border-radius: var(--radius-field);
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-size: var(--fs-callout);
+  font-weight: 500;
+}
+.portal-theme .skip-link:focus {
+  top: var(--space-xs);
+}
+
+/* ----------------------------------------------------------- state layers */
+/* Hover / press feedback as a currentColor overlay instead of a new background */
+
+.portal-theme .state-layer {
+  position: relative;
+  isolation: isolate;
+}
+.portal-theme .state-layer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 100ms ease-out;
+}
+.portal-theme .state-layer:not(:disabled):not([aria-disabled="true"]):hover::after,
+.portal-theme .state-layer[data-state="open"]::after {
+  opacity: 0.08;
+}
+.portal-theme .state-layer:not(:disabled):not([aria-disabled="true"]):active::after {
+  opacity: 0.16;
+}
+
+/* ---------------------------------------------------------------- buttons */
+/* padY = 0.486em, padX = 1em, icon side 0.618em, gap 0.414em, icon 1.272em */
+
+.portal-theme .p-btn {
+  height: auto;
+  font-size: var(--fs-callout);
+  font-weight: 500;
+  line-height: 1.272;
+  letter-spacing: -0.009em;
+  padding: 0.486em 1em;
+  gap: 0.414em;
+  border: 1px solid transparent;
+  border-radius: calc(1em / 1.272);
+  box-shadow: none;
+}
+.portal-theme .p-btn:has(> svg:first-child) {
+  padding-left: 0.618em;
+}
+.portal-theme .p-btn:has(> svg:last-child) {
+  padding-right: 0.618em;
+}
+.portal-theme .p-btn > svg {
+  width: 1.272em;
+  height: 1.272em;
+  margin: -0.128em 0 0;
+  flex-shrink: 0;
+}
+.portal-theme .p-btn.p-btn--sm {
+  font-size: var(--fs-subheading);
+}
+.portal-theme .p-btn.p-btn--lg {
+  font-size: var(--fs-body);
+}
+.portal-theme .p-btn.p-btn--icon {
+  width: auto;
+  padding: 0.486em;
+}
+.portal-theme .p-btn.p-btn--icon > svg {
+  margin: 0;
+}
+/* Variant surfaces: the state layer does the hover, so the base colour stays put */
+.portal-theme .p-btn.bg-primary,
+.portal-theme .p-btn.bg-primary:hover {
+  background-color: hsl(var(--primary));
+}
+.portal-theme .p-btn.bg-destructive,
+.portal-theme .p-btn.bg-destructive:hover {
+  background-color: hsl(var(--destructive));
+}
+.portal-theme .p-btn.border-input {
+  border-color: hsl(var(--input));
+  background-color: hsl(var(--background));
+  box-shadow: var(--shadow-sm);
+}
+.portal-theme .p-btn.border-input:hover {
+  background-color: hsl(var(--background));
+  color: inherit;
+}
+.portal-theme .p-btn.hover\:bg-accent:not(.border-input):hover {
+  background-color: transparent;
+}
+
+/* ----------------------------------------------------------------- fields */
+/* padding 0.618em, radius 0.618em */
+
+.portal-theme input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+.portal-theme textarea,
+.portal-theme button[role="combobox"] {
+  height: auto;
+  font-size: var(--fs-body);
+  line-height: 1.272;
+  letter-spacing: -0.011em;
+  padding-top: 0.618em;
+  padding-bottom: 0.618em;
+  border-radius: var(--radius-field);
+  border-color: hsl(var(--input));
+  background-color: hsl(var(--background));
+  box-shadow: 0 1px 0 0 rgb(16 24 40 / 0.03);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.portal-theme textarea {
+  line-height: 1.618;
+}
+/* Compact fields sit in toolbars beside buttons: same padY as a button */
+.portal-theme .p-field-sm:not(textarea),
+.portal-theme button[role="combobox"].p-field-sm {
+  font-size: var(--fs-callout);
+  padding-top: 0.486em;
+  padding-bottom: 0.486em;
+}
+.portal-theme input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus-visible,
+.portal-theme textarea:focus-visible,
+.portal-theme button[role="combobox"]:focus {
+  outline: none;
+  border-color: hsl(var(--ring));
+  box-shadow: 0 0 0 3px hsl(var(--brand-100));
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+.portal-theme input[readonly] {
+  background-color: hsl(var(--muted));
+}
+.portal-theme input::placeholder,
+.portal-theme textarea::placeholder {
+  color: hsl(var(--label-tertiary));
+}
+.portal-theme input[type="checkbox"],
+.portal-theme input[type="range"] {
+  accent-color: hsl(var(--primary));
+}
+
+/* ------------------------------------------------------- menus and lists */
+/* Menu items: padY 0.44em, icon side = padY, gap 0.414em, radius = padY */
+
+.portal-theme [role="menu"],
+.portal-theme [role="listbox"] {
+  padding: var(--space-3xs);
+  border-color: hsl(var(--border));
+  border-radius: calc(var(--fs-callout) * 0.44 + var(--space-3xs));
+  box-shadow: var(--shadow-md);
+}
+.portal-theme [role="menuitem"],
+.portal-theme [role="menuitemradio"],
+.portal-theme [role="menuitemcheckbox"] {
+  font-size: var(--fs-callout);
+  line-height: 1.272;
+  padding: 0.44em 1em;
+  gap: 0.414em;
+  border-radius: 0.44em;
+}
+.portal-theme [role="menuitem"]:has(> svg:first-child, > .menu-icon:first-child) {
+  padding-left: 0.44em;
+}
+.portal-theme [role="menuitem"] > svg {
+  width: 1.128em;
+  height: 1.128em;
+  margin: 0;
+}
+/* Non-icon glyphs (status dots) get an icon-sized slot so labels line up */
+.portal-theme .menu-icon {
+  display: inline-flex;
+  width: 1.128em;
+  height: 1.128em;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+.portal-theme [role="option"] {
+  font-size: var(--fs-callout);
+  line-height: 1.272;
+  padding-top: 0.44em;
+  padding-bottom: 0.44em;
+  border-radius: 0.44em;
+}
+
+/* --------------------------------------------------------------- dialogs */
+
+.portal-theme [role="dialog"],
+.portal-theme [role="alertdialog"] {
+  box-shadow: var(--shadow-lg);
+}
+
+/* ----------------------------------------------------------------- toasts */
+/* Snackbar: padding = line-height × 0.272, gap 0.618em */
+
+.portal-theme .Toastify__toast {
+  font-family: inherit;
+  font-size: var(--fs-callout);
+  line-height: 1.272;
+  min-height: 0;
+  padding: 0.786em 1em;
+  gap: 0.618em;
+  border-radius: var(--radius-card);
+  border: 1px solid hsl(var(--border));
+  box-shadow: var(--shadow-lg);
+}
+.portal-theme .Toastify__progress-bar {
+  height: 2px;
+  opacity: 0.5;
+}
+
+/* ----------------------------------------------------- user preferences */
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-theme *,
+  .portal-theme *::before,
+  .portal-theme *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .portal-theme .backdrop-blur {
+    backdrop-filter: none !important;
+    background-color: hsl(var(--surface)) !important;
+  }
+}

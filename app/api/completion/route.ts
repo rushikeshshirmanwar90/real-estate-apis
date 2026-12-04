@@ -12,7 +12,8 @@ import {
   safeRedisGetCache, 
   safeRedisSetCache, 
   invalidateCachePattern,
-  safeRedisDelCache 
+  safeRedisDelCache,
+  safeRedisKeysCache
 } from "@/lib/utils/redis-helpers";
 
 interface BodyType {
@@ -142,12 +143,21 @@ export const PATCH = async (req: NextRequest) => {
           projectCompletionState = !(currentProject?.isCompleted || false);
         }
 
-        // Try to update in Projects first, then Building, then OtherSection
+        // Try to update in Projects first, then Building, then OtherSection.
+        // Projects also store a status (ongoing / upcoming / completed) that the owner
+        // portal shows, so keep it in step: completing sets it to "completed", and
+        // reopening a completed project puts it back to "ongoing".
         updatedDocument = await Projects.findByIdAndUpdate(
           id,
-          { isCompleted: projectCompletionState },
+          projectCompletionState
+            ? { isCompleted: true, projectType: "completed" }
+            : [{ $set: { isCompleted: false, projectType: { $cond: [{ $eq: ["$projectType", "completed"] }, "ongoing", "$projectType"] } } }],
           { new: true }
         );
+        if (updatedDocument) {
+          const listKeys = await safeRedisKeysCache(`projects:${updatedDocument.clientId}*`);
+          await safeRedisDelCache(`project:${id}`, ...listKeys);
+        }
 
         // If not found in Projects, try Building
         if (!updatedDocument) {
@@ -349,7 +359,7 @@ export const GET = async (req: NextRequest) => {
 
       case 'project':
         // Try to find in Projects first, then Building, then OtherSection
-        document = await Projects.findById(id).select('isCompleted');
+        document = await Projects.findById(id).select('isCompleted projectType');
         if (!document) {
           document = await Building.findById(id).select('isCompleted');
         }
