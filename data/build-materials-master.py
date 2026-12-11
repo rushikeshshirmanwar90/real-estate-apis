@@ -912,6 +912,61 @@ for name, tok, core in CONS:
     add("Tools & Safety", "Tool consumables", name, "pieces", 18, hsn="6804" if any(k in name for k in ("Disc", "Wheel", "Pad")) else ("8207" if any(k in name for k in ("Bit", "Saw", "Chisel", "Blade")) else ("8311" if "Electrode" in name else "9603")), tokens=tok, core=core, reorder=20)
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Final grouping: split broad subcategories so every category browses cleanly
+# (the app's "Add from catalogue" screen lists products by category, then subcategory)
+# ─────────────────────────────────────────────────────────────────────────────
+def refine(r):
+    cat, name = r["category"], r["name"].lower()
+    has = lambda *words: any(w in name for w in words)
+    if cat == "Paints" and r["subcategory"] == "Paints & primers":
+        if has("thinner", "turpentine"):
+            return "Thinners & solvents"
+        if has("primer"):
+            return "Primers"
+        if has("distemper"):
+            return "Distempers"
+        if has("enamel", "aluminium paint"):
+            return "Enamels & metal paints"
+        if has("wood finish", "varnish", "polish"):
+            return "Wood finishes"
+        if has("texture", "epoxy floor", "road marking", "elastomeric", "metallic"):
+            return "Speciality coatings"
+        if has("exterior", "weather", "apex", "ace ", "suraksha", "excel", "walmasta"):
+            return "Exterior emulsions"
+        return "Interior emulsions"
+    if cat == "Tiles & Stone" and r["subcategory"] == "Tiles":
+        if has("parking", "outdoor", "terrace", "cool roof", "elevation"):
+            return "Parking & outdoor tiles"
+        if has("wall tile", "highlighter"):
+            return "Wall tiles"
+        if has("mosaic", "pool", "step", "skirting", "wooden plank"):
+            return "Speciality tiles"
+        if has("ceramic floor", "anti-skid"):
+            return "Ceramic floor tiles"
+        return "Vitrified tiles"
+    if cat == "Roofing":
+        if has("polycarbonate", "frp", "pvc roofing"):
+            return "Polycarbonate & FRP sheets"
+        if has("mangalore", "clay ridge", "clay ceiling", "shingles"):
+            return "Roof tiles & shingles"
+        if has("puf", "underlay", "insulation"):
+            return "Insulated panels & underlay"
+        if r["subcategory"] in ("Sheets & tiles",):
+            return "Roofing accessories"
+    if cat == "Electrical":
+        if has("earthing", "lightning"):
+            return "Earthing & lightning protection"
+        if has("energy meter", "meter box", "inverter", "battery"):
+            return "Meters & power backup"
+    if cat == "Plumbing" and has("kitchen sink"):
+        return "Kitchen sinks"
+    return r["subcategory"]
+
+
+for r in rows:
+    r["subcategory"] = refine(r)
+
+# ─────────────────────────────────────────────────────────────────────────────
 with open(sys.argv[1], "w", newline="", encoding="utf-8") as f:
     w = csv.DictWriter(f, fieldnames=["masterSku", "name", "category", "subcategory", "brand", "grade", "size", "unit", "price", "gstRate", "hsn", "qtyOnHand", "reorderLevel", "searchTokens", "core"])
     w.writeheader()

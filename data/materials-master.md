@@ -12,7 +12,7 @@ python data/build-materials-master.py data/materials-master.csv
 
 ## What's in it
 
-**2,469 products** in the 14 vendor categories, from **221 brands**. **340** are marked `core`.
+**2,469 products** in the 14 vendor categories and **106 subcategories** (for example Paints → Interior emulsions, Primers, Wood finishes), from **221 brands**. **340** are marked `core`.
 
 | Category | Products | Core | Brands |
 |---|---|---|---|
@@ -47,7 +47,7 @@ python data/build-materials-master.py data/materials-master.csv
 | `qtyOnHand` | Always `0`: new vendors start with zero stock. |
 | `reorderLevel` | Suggested low-stock level; vendors can change it. |
 | `searchTokens` | Local words builders type, for example saria (steel), reti/vaalu (sand), gitti/khadi (aggregate), eent (brick), kabja (hinge), ghamela (iron pan). |
-| `core` | `1` = everyday generic product. A new vendor's catalogue is pre-filled with the core products of the categories they chose, at zero stock. The rest is the searchable library behind "Add product". |
+| `core` | `1` = everyday generic product, shown first as "Common items" in each category. New vendors start with an empty catalogue at zero stock and add products from this list with "Add from catalogue" (decision 11 Dec 2026). |
 
 ## GST rates are defaults, not tax advice
 

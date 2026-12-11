@@ -1181,9 +1181,9 @@ PLB-JOHNSON-PEDDER-INDIAN-WC-ORISSA-PAN,Johnson Pedder Indian WC (Orissa Pan),Pl
 PLB-SOMANY-WESTERN-COMMODE-FLOOR-MOUNTED-EWC,Somany Western Commode (Floor-Mounted EWC),Plumbing,Sanitaryware,Somany,,,pieces,,18,6910,0,5,sanitary sanitaryware toilet,0
 PLB-SOMANY-WALL-HUNG-WASH-BASIN,Somany Wall-Hung Wash Basin,Plumbing,Sanitaryware,Somany,,,pieces,,18,6910,0,5,sanitary sanitaryware toilet,0
 PLB-SOMANY-INDIAN-WC-ORISSA-PAN,Somany Indian WC (Orissa Pan),Plumbing,Sanitaryware,Somany,,,pieces,,18,6910,0,5,sanitary sanitaryware toilet,0
-PLB-STAINLESS-STEEL-KITCHEN-SINK-SINGLE-BOWL-24X18-INCH,Stainless Steel Kitchen Sink Single Bowl 24x18 inch,Plumbing,Sanitaryware,,,,pieces,,18,7324,0,5,ss,1
-PLB-STAINLESS-STEEL-KITCHEN-SINK-DOUBLE-BOWL-37X18-INCH,Stainless Steel Kitchen Sink Double Bowl 37x18 inch,Plumbing,Sanitaryware,,,,pieces,,18,7324,0,5,,0
-PLB-QUARTZ-KITCHEN-SINK-SINGLE-BOWL,Quartz Kitchen Sink Single Bowl,Plumbing,Sanitaryware,,,,pieces,,18,6810,0,5,,0
+PLB-STAINLESS-STEEL-KITCHEN-SINK-SINGLE-BOWL-24X18-INCH,Stainless Steel Kitchen Sink Single Bowl 24x18 inch,Plumbing,Kitchen sinks,,,,pieces,,18,7324,0,5,ss,1
+PLB-STAINLESS-STEEL-KITCHEN-SINK-DOUBLE-BOWL-37X18-INCH,Stainless Steel Kitchen Sink Double Bowl 37x18 inch,Plumbing,Kitchen sinks,,,,pieces,,18,7324,0,5,,0
+PLB-QUARTZ-KITCHEN-SINK-SINGLE-BOWL,Quartz Kitchen Sink Single Bowl,Plumbing,Kitchen sinks,,,,pieces,,18,6810,0,5,,0
 PLB-PILLAR-COCK,Pillar Cock,Plumbing,CP fittings & accessories,,,,pieces,,18,8481,0,10,cp fitting bathroom tap nal,1
 PLB-BIB-COCK,Bib Cock,Plumbing,CP fittings & accessories,,,,pieces,,18,8481,0,10,cp fitting bathroom tap nal tond,1
 PLB-2-IN-1-BIB-COCK,2-in-1 Bib Cock,Plumbing,CP fittings & accessories,,,,pieces,,18,8481,0,10,cp fitting bathroom tap,0
@@ -1377,8 +1377,8 @@ ELE-LAN-CABLE-CAT6-305-M-BOX-CAT6,LAN Cable CAT6 (305 m box) CAT6,Electrical,Pow
 ELE-COAXIAL-CABLE-RG6-RG6,Coaxial Cable RG6 RG6,Electrical,Power cables,,,RG6,meter,,18,8544,0,100,tv,0
 ELE-TELEPHONE-CABLE-2-PAIR-2-PAIR,Telephone Cable 2 Pair 2 pair,Electrical,Power cables,,,2 pair,meter,,18,8544,0,100,wire,0
 ELE-CCTV-CABLE-3PLUS1-3PLUS1,CCTV Cable 3+1 3+1,Electrical,Power cables,,,3+1,meter,,18,8544,0,100,,0
-ELE-GI-EARTHING-WIRE-8-SWG-8-SWG,GI Earthing Wire 8 SWG 8 SWG,Electrical,Power cables,,,8 SWG,kg,,18,7217,0,100,,1
-ELE-COPPER-EARTHING-WIRE-8-SWG-8-SWG,Copper Earthing Wire 8 SWG 8 SWG,Electrical,Power cables,,,8 SWG,kg,,18,7217,0,100,,0
+ELE-GI-EARTHING-WIRE-8-SWG-8-SWG,GI Earthing Wire 8 SWG 8 SWG,Electrical,Earthing & lightning protection,,,8 SWG,kg,,18,7217,0,100,,1
+ELE-COPPER-EARTHING-WIRE-8-SWG-8-SWG,Copper Earthing Wire 8 SWG 8 SWG,Electrical,Earthing & lightning protection,,,8 SWG,kg,,18,7217,0,100,,0
 ELE-MCB-SINGLE-POLE-6-A-C-CURVE,MCB Single Pole 6 A C-Curve,Electrical,Switchgear,,SP C-curve,6 A,pieces,,18,8536,0,20,breaker trip switch,1
 ELE-MCB-SINGLE-POLE-10-A-C-CURVE,MCB Single Pole 10 A C-Curve,Electrical,Switchgear,,SP C-curve,10 A,pieces,,18,8536,0,20,breaker trip switch,0
 ELE-MCB-SINGLE-POLE-16-A-C-CURVE,MCB Single Pole 16 A C-Curve,Electrical,Switchgear,,SP C-curve,16 A,pieces,,18,8536,0,20,breaker trip switch,1
@@ -1642,112 +1642,112 @@ ELE-LUMINOUS-CEILING-FAN-1200-MM,Luminous Ceiling Fan 1200 mm,Electrical,Fans,Lu
 ELE-LUMINOUS-EXHAUST-FAN-150-MM,Luminous Exhaust Fan 150 mm,Electrical,Fans,Luminous,,,pieces,,18,8414,0,5,pankha,0
 ELE-ANCHOR-BY-PANASONIC-CEILING-FAN-1200-MM,Anchor by Panasonic Ceiling Fan 1200 mm,Electrical,Fans,Anchor by Panasonic,,,pieces,,18,8414,0,5,pankha,0
 ELE-ANCHOR-BY-PANASONIC-EXHAUST-FAN-150-MM,Anchor by Panasonic Exhaust Fan 150 mm,Electrical,Fans,Anchor by Panasonic,,,pieces,,18,8414,0,5,pankha,0
-ELE-COPPER-BONDED-EARTHING-ELECTRODE-3-M,Copper Bonded Earthing Electrode 3 m,Electrical,Earthing & power,,,,pieces,,18,,0,5,rod,1
-ELE-GI-EARTHING-PIPE-2P5-M,GI Earthing Pipe 2.5 m,Electrical,Earthing & power,,,,pieces,,18,,0,5,,0
-ELE-CHEMICAL-EARTHING-COMPOUND-25-KG,Chemical Earthing Compound (25 kg),Electrical,Earthing & power,,,,bags,,18,,0,5,powder backfill,1
-ELE-EARTHING-PIT-COVER-POLYPLASTIC,Earthing Pit Cover (Polyplastic),Electrical,Earthing & power,,,,pieces,,18,,0,5,earth,0
-ELE-COPPER-EARTHING-STRIP-25X3-MM,Copper Earthing Strip 25x3 mm,Electrical,Earthing & power,,,,kg,,18,,0,5,,0
-ELE-GI-EARTHING-STRIP-25X3-MM,GI Earthing Strip 25x3 mm,Electrical,Earthing & power,,,,kg,,18,,0,5,,0
-ELE-LIGHTNING-ARRESTER-ESE,Lightning Arrester (ESE),Electrical,Earthing & power,,,,pieces,,18,8535,0,5,,0
-ELE-SINGLE-PHASE-ENERGY-METER,Single-Phase Energy Meter,Electrical,Earthing & power,,,,pieces,,18,9028,0,5,bijli,0
-ELE-THREE-PHASE-ENERGY-METER,Three-Phase Energy Meter,Electrical,Earthing & power,,,,pieces,,18,9028,0,5,,0
-ELE-METER-BOX-SINGLE-PHASE,Meter Box (Single Phase),Electrical,Earthing & power,,,,pieces,,18,,0,5,,0
-ELE-INVERTER-BATTERY-150-AH,Inverter Battery 150 Ah,Electrical,Earthing & power,,,,pieces,,18,8507,0,5,,0
-ELE-HOME-INVERTER-900-VA,Home Inverter 900 VA,Electrical,Earthing & power,,,,pieces,,18,8504,0,5,,0
-TLS-VITRIFIED-FLOOR-TILE-DOUBLE-CHARGE-600X600-MM,Vitrified Floor Tile Double Charge 600x600 mm,Tiles & Stone,Tiles,,,600x600 mm (4 pcs = 15.5 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,1
-TLS-VITRIFIED-FLOOR-TILE-GVT-PGVT-GLOSSY-600X600-MM,Vitrified Floor Tile GVT/PGVT Glossy 600x600 mm,Tiles & Stone,Tiles,,,600x600 mm (4 pcs = 15.5 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,1
-TLS-VITRIFIED-FLOOR-TILE-GVT-PGVT-GLOSSY-800X800-MM,Vitrified Floor Tile GVT/PGVT Glossy 800x800 mm,Tiles & Stone,Tiles,,,800x800 mm (3 pcs = 20.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring 2x2,0
-TLS-VITRIFIED-FLOOR-TILE-GVT-PGVT-600X1200-MM,Vitrified Floor Tile GVT/PGVT 600x1200 mm,Tiles & Stone,Tiles,,,600x1200 mm (2 pcs = 15.5 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring slab 2x4,1
-TLS-VITRIFIED-SLAB-TILE-800X1600-MM,Vitrified Slab Tile 800x1600 mm,Tiles & Stone,Tiles,,,800x1600 mm (2 pcs = 27.6 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring large,0
-TLS-VITRIFIED-FULL-BODY-TILE-600X600-MM,Vitrified Full Body Tile 600x600 mm,Tiles & Stone,Tiles,,,600x600 mm (4 pcs = 15.5 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-NANO-POLISHED-VITRIFIED-TILE-600X600-MM,Nano Polished Vitrified Tile 600x600 mm,Tiles & Stone,Tiles,,,600x600 mm (4 pcs = 15.5 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring soluble salt,0
-TLS-WOODEN-PLANK-TILE-200X1200-MM,Wooden Plank Tile 200x1200 mm,Tiles & Stone,Tiles,,,200x1200 mm (6 pcs = 15.5 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-CERAMIC-FLOOR-TILE-300X300-MM,Ceramic Floor Tile 300x300 mm,Tiles & Stone,Tiles,,,300x300 mm (11 pcs = 10.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,1
-TLS-CERAMIC-FLOOR-TILE-400X400-MM,Ceramic Floor Tile 400x400 mm,Tiles & Stone,Tiles,,,400x400 mm (6 pcs = 10.3 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-CERAMIC-WALL-TILE-300X450-MM,Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,,,300x450 mm (6 pcs = 8.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring dado bathroom kitchen,1
-TLS-CERAMIC-WALL-TILE-300X600-MM,Ceramic Wall Tile 300x600 mm,Tiles & Stone,Tiles,,,300x600 mm (5 pcs = 9.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,1
-TLS-CERAMIC-WALL-TILE-250X375-MM,Ceramic Wall Tile 250x375 mm,Tiles & Stone,Tiles,,,250x375 mm (10 pcs = 10 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-HIGHLIGHTER-DECOR-WALL-TILE-300X450-MM,Highlighter / Decor Wall Tile 300x450 mm,Tiles & Stone,Tiles,,,300x450 mm (6 pcs = 8.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-PARKING-TILE-HEAVY-DUTY-300X300-MM,Parking Tile (Heavy Duty) 300x300 mm,Tiles & Stone,Tiles,,,300x300 mm (10 pcs = 9.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring anti skid,1
-TLS-PARKING-TILE-HEAVY-DUTY-400X400-MM,Parking Tile (Heavy Duty) 400x400 mm,Tiles & Stone,Tiles,,,400x400 mm (5 pcs = 8.6 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-ANTI-SKID-BATHROOM-FLOOR-TILE-300X300-MM,Anti-Skid Bathroom Floor Tile 300x300 mm,Tiles & Stone,Tiles,,,300x300 mm (11 pcs = 10.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring matt,1
-TLS-OUTDOOR-TERRACE-TILE-400X400-MM,Outdoor / Terrace Tile 400x400 mm,Tiles & Stone,Tiles,,,400x400 mm (5 pcs = 8.6 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-ELEVATION-EXTERIOR-WALL-TILE-300X600-MM,Elevation (Exterior Wall) Tile 300x600 mm,Tiles & Stone,Tiles,,,300x600 mm (5 pcs = 9.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring front,0
-TLS-STEP-AND-RISER-TILE-1200X300-MM,Step & Riser Tile 1200x300 mm,Tiles & Stone,Tiles,,,1200x300 mm (2 pcs = 7.75 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring stair,0
-TLS-SKIRTING-TILE-100X600-MM,Skirting Tile 100x600 mm,Tiles & Stone,Tiles,,,100x600 mm (per box),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-GLASS-MOSAIC-TILE-300X300-MM-SHEET,Glass Mosaic Tile 300x300 mm sheet,Tiles & Stone,Tiles,,,300x300 mm sheet (per box),boxes,,18,6907,0,20,tiles farshi farsi flooring swimming pool,0
-TLS-SWIMMING-POOL-TILE-100X100-MM,Swimming Pool Tile 100x100 mm,Tiles & Stone,Tiles,,,100x100 mm (per box),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-COOL-ROOF-TILE-WHITE-300X300-MM,Cool Roof Tile (White) 300x300 mm,Tiles & Stone,Tiles,,,300x300 mm (per box),boxes,,18,6907,0,20,tiles farshi farsi flooring heat resistant terrace,0
-TLS-KAJARIA-GVT-FLOOR-TILE-600X600-MM,Kajaria GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,Kajaria,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-KAJARIA-GVT-FLOOR-TILE-800X800-MM,Kajaria GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,Kajaria,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-KAJARIA-GVT-SLAB-TILE-600X1200-MM,Kajaria GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,Kajaria,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-KAJARIA-CERAMIC-WALL-TILE-300X450-MM,Kajaria Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,Kajaria,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-KAJARIA-PARKING-TILE-300X300-MM,Kajaria Parking Tile 300x300 mm,Tiles & Stone,Tiles,Kajaria,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SOMANY-GVT-FLOOR-TILE-600X600-MM,Somany GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,Somany,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SOMANY-GVT-FLOOR-TILE-800X800-MM,Somany GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,Somany,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SOMANY-GVT-SLAB-TILE-600X1200-MM,Somany GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,Somany,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SOMANY-CERAMIC-WALL-TILE-300X450-MM,Somany Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,Somany,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SOMANY-PARKING-TILE-300X300-MM,Somany Parking Tile 300x300 mm,Tiles & Stone,Tiles,Somany,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-JOHNSON-HANDR-JOHNSON-GVT-FLOOR-TILE-600X600-MM,Johnson (H&R Johnson) GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,Johnson (H&R Johnson),,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-JOHNSON-HANDR-JOHNSON-GVT-FLOOR-TILE-800X800-MM,Johnson (H&R Johnson) GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,Johnson (H&R Johnson),,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-JOHNSON-HANDR-JOHNSON-GVT-SLAB-TILE-600X1200-MM,Johnson (H&R Johnson) GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,Johnson (H&R Johnson),,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-JOHNSON-HANDR-JOHNSON-CERAMIC-WALL-TILE-300X450-MM,Johnson (H&R Johnson) Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,Johnson (H&R Johnson),,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-JOHNSON-HANDR-JOHNSON-PARKING-TILE-300X300-MM,Johnson (H&R Johnson) Parking Tile 300x300 mm,Tiles & Stone,Tiles,Johnson (H&R Johnson),,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-NITCO-GVT-FLOOR-TILE-600X600-MM,Nitco GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,Nitco,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-NITCO-GVT-FLOOR-TILE-800X800-MM,Nitco GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,Nitco,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-NITCO-GVT-SLAB-TILE-600X1200-MM,Nitco GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,Nitco,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-NITCO-CERAMIC-WALL-TILE-300X450-MM,Nitco Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,Nitco,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-NITCO-PARKING-TILE-300X300-MM,Nitco Parking Tile 300x300 mm,Tiles & Stone,Tiles,Nitco,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-ORIENT-BELL-GVT-FLOOR-TILE-600X600-MM,Orient Bell GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,Orient Bell,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-ORIENT-BELL-GVT-FLOOR-TILE-800X800-MM,Orient Bell GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,Orient Bell,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-ORIENT-BELL-GVT-SLAB-TILE-600X1200-MM,Orient Bell GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,Orient Bell,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-ORIENT-BELL-CERAMIC-WALL-TILE-300X450-MM,Orient Bell Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,Orient Bell,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-ORIENT-BELL-PARKING-TILE-300X300-MM,Orient Bell Parking Tile 300x300 mm,Tiles & Stone,Tiles,Orient Bell,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-ASIAN-GRANITO-AGL-GVT-FLOOR-TILE-600X600-MM,Asian Granito (AGL) GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,Asian Granito (AGL),,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-ASIAN-GRANITO-AGL-GVT-FLOOR-TILE-800X800-MM,Asian Granito (AGL) GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,Asian Granito (AGL),,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-ASIAN-GRANITO-AGL-GVT-SLAB-TILE-600X1200-MM,Asian Granito (AGL) GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,Asian Granito (AGL),,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-ASIAN-GRANITO-AGL-CERAMIC-WALL-TILE-300X450-MM,Asian Granito (AGL) Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,Asian Granito (AGL),,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-ASIAN-GRANITO-AGL-PARKING-TILE-300X300-MM,Asian Granito (AGL) Parking Tile 300x300 mm,Tiles & Stone,Tiles,Asian Granito (AGL),,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SIMPOLO-GVT-FLOOR-TILE-600X600-MM,Simpolo GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,Simpolo,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SIMPOLO-GVT-FLOOR-TILE-800X800-MM,Simpolo GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,Simpolo,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SIMPOLO-GVT-SLAB-TILE-600X1200-MM,Simpolo GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,Simpolo,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SIMPOLO-CERAMIC-WALL-TILE-300X450-MM,Simpolo Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,Simpolo,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SIMPOLO-PARKING-TILE-300X300-MM,Simpolo Parking Tile 300x300 mm,Tiles & Stone,Tiles,Simpolo,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-VARMORA-GVT-FLOOR-TILE-600X600-MM,Varmora GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,Varmora,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-VARMORA-GVT-FLOOR-TILE-800X800-MM,Varmora GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,Varmora,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-VARMORA-GVT-SLAB-TILE-600X1200-MM,Varmora GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,Varmora,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-VARMORA-CERAMIC-WALL-TILE-300X450-MM,Varmora Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,Varmora,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-VARMORA-PARKING-TILE-300X300-MM,Varmora Parking Tile 300x300 mm,Tiles & Stone,Tiles,Varmora,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SUNHEART-GVT-FLOOR-TILE-600X600-MM,Sunheart GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,Sunheart,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SUNHEART-GVT-FLOOR-TILE-800X800-MM,Sunheart GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,Sunheart,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SUNHEART-GVT-SLAB-TILE-600X1200-MM,Sunheart GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,Sunheart,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SUNHEART-CERAMIC-WALL-TILE-300X450-MM,Sunheart Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,Sunheart,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-SUNHEART-PARKING-TILE-300X300-MM,Sunheart Parking Tile 300x300 mm,Tiles & Stone,Tiles,Sunheart,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-LAVISH-GVT-FLOOR-TILE-600X600-MM,Lavish GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,Lavish,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-LAVISH-GVT-FLOOR-TILE-800X800-MM,Lavish GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,Lavish,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-LAVISH-GVT-SLAB-TILE-600X1200-MM,Lavish GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,Lavish,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-LAVISH-CERAMIC-WALL-TILE-300X450-MM,Lavish Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,Lavish,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-LAVISH-PARKING-TILE-300X300-MM,Lavish Parking Tile 300x300 mm,Tiles & Stone,Tiles,Lavish,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-QUTONE-GVT-FLOOR-TILE-600X600-MM,Qutone GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,Qutone,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-QUTONE-GVT-FLOOR-TILE-800X800-MM,Qutone GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,Qutone,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-QUTONE-GVT-SLAB-TILE-600X1200-MM,Qutone GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,Qutone,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-QUTONE-CERAMIC-WALL-TILE-300X450-MM,Qutone Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,Qutone,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-QUTONE-PARKING-TILE-300X300-MM,Qutone Parking Tile 300x300 mm,Tiles & Stone,Tiles,Qutone,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-RAK-CERAMICS-GVT-FLOOR-TILE-600X600-MM,RAK Ceramics GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,RAK Ceramics,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-RAK-CERAMICS-GVT-FLOOR-TILE-800X800-MM,RAK Ceramics GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,RAK Ceramics,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-RAK-CERAMICS-GVT-SLAB-TILE-600X1200-MM,RAK Ceramics GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,RAK Ceramics,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-RAK-CERAMICS-CERAMIC-WALL-TILE-300X450-MM,RAK Ceramics Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,RAK Ceramics,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-RAK-CERAMICS-PARKING-TILE-300X300-MM,RAK Ceramics Parking Tile 300x300 mm,Tiles & Stone,Tiles,RAK Ceramics,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-CERA-GVT-FLOOR-TILE-600X600-MM,Cera GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,Cera,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-CERA-GVT-FLOOR-TILE-800X800-MM,Cera GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,Cera,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-CERA-GVT-SLAB-TILE-600X1200-MM,Cera GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,Cera,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-CERA-CERAMIC-WALL-TILE-300X450-MM,Cera Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,Cera,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-CERA-PARKING-TILE-300X300-MM,Cera Parking Tile 300x300 mm,Tiles & Stone,Tiles,Cera,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-NEXION-GVT-FLOOR-TILE-600X600-MM,Nexion GVT Floor Tile 600x600 mm,Tiles & Stone,Tiles,Nexion,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-NEXION-GVT-FLOOR-TILE-800X800-MM,Nexion GVT Floor Tile 800x800 mm,Tiles & Stone,Tiles,Nexion,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-NEXION-GVT-SLAB-TILE-600X1200-MM,Nexion GVT Slab Tile 600x1200 mm,Tiles & Stone,Tiles,Nexion,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-NEXION-CERAMIC-WALL-TILE-300X450-MM,Nexion Ceramic Wall Tile 300x450 mm,Tiles & Stone,Tiles,Nexion,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
-TLS-NEXION-PARKING-TILE-300X300-MM,Nexion Parking Tile 300x300 mm,Tiles & Stone,Tiles,Nexion,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+ELE-COPPER-BONDED-EARTHING-ELECTRODE-3-M,Copper Bonded Earthing Electrode 3 m,Electrical,Earthing & lightning protection,,,,pieces,,18,,0,5,rod,1
+ELE-GI-EARTHING-PIPE-2P5-M,GI Earthing Pipe 2.5 m,Electrical,Earthing & lightning protection,,,,pieces,,18,,0,5,,0
+ELE-CHEMICAL-EARTHING-COMPOUND-25-KG,Chemical Earthing Compound (25 kg),Electrical,Earthing & lightning protection,,,,bags,,18,,0,5,powder backfill,1
+ELE-EARTHING-PIT-COVER-POLYPLASTIC,Earthing Pit Cover (Polyplastic),Electrical,Earthing & lightning protection,,,,pieces,,18,,0,5,earth,0
+ELE-COPPER-EARTHING-STRIP-25X3-MM,Copper Earthing Strip 25x3 mm,Electrical,Earthing & lightning protection,,,,kg,,18,,0,5,,0
+ELE-GI-EARTHING-STRIP-25X3-MM,GI Earthing Strip 25x3 mm,Electrical,Earthing & lightning protection,,,,kg,,18,,0,5,,0
+ELE-LIGHTNING-ARRESTER-ESE,Lightning Arrester (ESE),Electrical,Earthing & lightning protection,,,,pieces,,18,8535,0,5,,0
+ELE-SINGLE-PHASE-ENERGY-METER,Single-Phase Energy Meter,Electrical,Meters & power backup,,,,pieces,,18,9028,0,5,bijli,0
+ELE-THREE-PHASE-ENERGY-METER,Three-Phase Energy Meter,Electrical,Meters & power backup,,,,pieces,,18,9028,0,5,,0
+ELE-METER-BOX-SINGLE-PHASE,Meter Box (Single Phase),Electrical,Meters & power backup,,,,pieces,,18,,0,5,,0
+ELE-INVERTER-BATTERY-150-AH,Inverter Battery 150 Ah,Electrical,Meters & power backup,,,,pieces,,18,8507,0,5,,0
+ELE-HOME-INVERTER-900-VA,Home Inverter 900 VA,Electrical,Meters & power backup,,,,pieces,,18,8504,0,5,,0
+TLS-VITRIFIED-FLOOR-TILE-DOUBLE-CHARGE-600X600-MM,Vitrified Floor Tile Double Charge 600x600 mm,Tiles & Stone,Vitrified tiles,,,600x600 mm (4 pcs = 15.5 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,1
+TLS-VITRIFIED-FLOOR-TILE-GVT-PGVT-GLOSSY-600X600-MM,Vitrified Floor Tile GVT/PGVT Glossy 600x600 mm,Tiles & Stone,Vitrified tiles,,,600x600 mm (4 pcs = 15.5 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,1
+TLS-VITRIFIED-FLOOR-TILE-GVT-PGVT-GLOSSY-800X800-MM,Vitrified Floor Tile GVT/PGVT Glossy 800x800 mm,Tiles & Stone,Vitrified tiles,,,800x800 mm (3 pcs = 20.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring 2x2,0
+TLS-VITRIFIED-FLOOR-TILE-GVT-PGVT-600X1200-MM,Vitrified Floor Tile GVT/PGVT 600x1200 mm,Tiles & Stone,Vitrified tiles,,,600x1200 mm (2 pcs = 15.5 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring slab 2x4,1
+TLS-VITRIFIED-SLAB-TILE-800X1600-MM,Vitrified Slab Tile 800x1600 mm,Tiles & Stone,Vitrified tiles,,,800x1600 mm (2 pcs = 27.6 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring large,0
+TLS-VITRIFIED-FULL-BODY-TILE-600X600-MM,Vitrified Full Body Tile 600x600 mm,Tiles & Stone,Vitrified tiles,,,600x600 mm (4 pcs = 15.5 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-NANO-POLISHED-VITRIFIED-TILE-600X600-MM,Nano Polished Vitrified Tile 600x600 mm,Tiles & Stone,Vitrified tiles,,,600x600 mm (4 pcs = 15.5 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring soluble salt,0
+TLS-WOODEN-PLANK-TILE-200X1200-MM,Wooden Plank Tile 200x1200 mm,Tiles & Stone,Speciality tiles,,,200x1200 mm (6 pcs = 15.5 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-CERAMIC-FLOOR-TILE-300X300-MM,Ceramic Floor Tile 300x300 mm,Tiles & Stone,Ceramic floor tiles,,,300x300 mm (11 pcs = 10.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,1
+TLS-CERAMIC-FLOOR-TILE-400X400-MM,Ceramic Floor Tile 400x400 mm,Tiles & Stone,Ceramic floor tiles,,,400x400 mm (6 pcs = 10.3 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-CERAMIC-WALL-TILE-300X450-MM,Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,,,300x450 mm (6 pcs = 8.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring dado bathroom kitchen,1
+TLS-CERAMIC-WALL-TILE-300X600-MM,Ceramic Wall Tile 300x600 mm,Tiles & Stone,Wall tiles,,,300x600 mm (5 pcs = 9.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,1
+TLS-CERAMIC-WALL-TILE-250X375-MM,Ceramic Wall Tile 250x375 mm,Tiles & Stone,Wall tiles,,,250x375 mm (10 pcs = 10 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-HIGHLIGHTER-DECOR-WALL-TILE-300X450-MM,Highlighter / Decor Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,,,300x450 mm (6 pcs = 8.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-PARKING-TILE-HEAVY-DUTY-300X300-MM,Parking Tile (Heavy Duty) 300x300 mm,Tiles & Stone,Parking & outdoor tiles,,,300x300 mm (10 pcs = 9.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring anti skid,1
+TLS-PARKING-TILE-HEAVY-DUTY-400X400-MM,Parking Tile (Heavy Duty) 400x400 mm,Tiles & Stone,Parking & outdoor tiles,,,400x400 mm (5 pcs = 8.6 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-ANTI-SKID-BATHROOM-FLOOR-TILE-300X300-MM,Anti-Skid Bathroom Floor Tile 300x300 mm,Tiles & Stone,Ceramic floor tiles,,,300x300 mm (11 pcs = 10.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring matt,1
+TLS-OUTDOOR-TERRACE-TILE-400X400-MM,Outdoor / Terrace Tile 400x400 mm,Tiles & Stone,Parking & outdoor tiles,,,400x400 mm (5 pcs = 8.6 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-ELEVATION-EXTERIOR-WALL-TILE-300X600-MM,Elevation (Exterior Wall) Tile 300x600 mm,Tiles & Stone,Parking & outdoor tiles,,,300x600 mm (5 pcs = 9.7 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring front,0
+TLS-STEP-AND-RISER-TILE-1200X300-MM,Step & Riser Tile 1200x300 mm,Tiles & Stone,Speciality tiles,,,1200x300 mm (2 pcs = 7.75 sqft),boxes,,18,6907,0,20,tiles farshi farsi flooring stair,0
+TLS-SKIRTING-TILE-100X600-MM,Skirting Tile 100x600 mm,Tiles & Stone,Speciality tiles,,,100x600 mm (per box),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-GLASS-MOSAIC-TILE-300X300-MM-SHEET,Glass Mosaic Tile 300x300 mm sheet,Tiles & Stone,Speciality tiles,,,300x300 mm sheet (per box),boxes,,18,6907,0,20,tiles farshi farsi flooring swimming pool,0
+TLS-SWIMMING-POOL-TILE-100X100-MM,Swimming Pool Tile 100x100 mm,Tiles & Stone,Speciality tiles,,,100x100 mm (per box),boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-COOL-ROOF-TILE-WHITE-300X300-MM,Cool Roof Tile (White) 300x300 mm,Tiles & Stone,Parking & outdoor tiles,,,300x300 mm (per box),boxes,,18,6907,0,20,tiles farshi farsi flooring heat resistant terrace,0
+TLS-KAJARIA-GVT-FLOOR-TILE-600X600-MM,Kajaria GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,Kajaria,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-KAJARIA-GVT-FLOOR-TILE-800X800-MM,Kajaria GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,Kajaria,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-KAJARIA-GVT-SLAB-TILE-600X1200-MM,Kajaria GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,Kajaria,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-KAJARIA-CERAMIC-WALL-TILE-300X450-MM,Kajaria Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,Kajaria,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-KAJARIA-PARKING-TILE-300X300-MM,Kajaria Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,Kajaria,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SOMANY-GVT-FLOOR-TILE-600X600-MM,Somany GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,Somany,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SOMANY-GVT-FLOOR-TILE-800X800-MM,Somany GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,Somany,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SOMANY-GVT-SLAB-TILE-600X1200-MM,Somany GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,Somany,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SOMANY-CERAMIC-WALL-TILE-300X450-MM,Somany Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,Somany,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SOMANY-PARKING-TILE-300X300-MM,Somany Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,Somany,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-JOHNSON-HANDR-JOHNSON-GVT-FLOOR-TILE-600X600-MM,Johnson (H&R Johnson) GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,Johnson (H&R Johnson),,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-JOHNSON-HANDR-JOHNSON-GVT-FLOOR-TILE-800X800-MM,Johnson (H&R Johnson) GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,Johnson (H&R Johnson),,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-JOHNSON-HANDR-JOHNSON-GVT-SLAB-TILE-600X1200-MM,Johnson (H&R Johnson) GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,Johnson (H&R Johnson),,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-JOHNSON-HANDR-JOHNSON-CERAMIC-WALL-TILE-300X450-MM,Johnson (H&R Johnson) Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,Johnson (H&R Johnson),,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-JOHNSON-HANDR-JOHNSON-PARKING-TILE-300X300-MM,Johnson (H&R Johnson) Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,Johnson (H&R Johnson),,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-NITCO-GVT-FLOOR-TILE-600X600-MM,Nitco GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,Nitco,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-NITCO-GVT-FLOOR-TILE-800X800-MM,Nitco GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,Nitco,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-NITCO-GVT-SLAB-TILE-600X1200-MM,Nitco GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,Nitco,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-NITCO-CERAMIC-WALL-TILE-300X450-MM,Nitco Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,Nitco,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-NITCO-PARKING-TILE-300X300-MM,Nitco Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,Nitco,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-ORIENT-BELL-GVT-FLOOR-TILE-600X600-MM,Orient Bell GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,Orient Bell,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-ORIENT-BELL-GVT-FLOOR-TILE-800X800-MM,Orient Bell GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,Orient Bell,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-ORIENT-BELL-GVT-SLAB-TILE-600X1200-MM,Orient Bell GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,Orient Bell,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-ORIENT-BELL-CERAMIC-WALL-TILE-300X450-MM,Orient Bell Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,Orient Bell,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-ORIENT-BELL-PARKING-TILE-300X300-MM,Orient Bell Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,Orient Bell,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-ASIAN-GRANITO-AGL-GVT-FLOOR-TILE-600X600-MM,Asian Granito (AGL) GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,Asian Granito (AGL),,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-ASIAN-GRANITO-AGL-GVT-FLOOR-TILE-800X800-MM,Asian Granito (AGL) GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,Asian Granito (AGL),,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-ASIAN-GRANITO-AGL-GVT-SLAB-TILE-600X1200-MM,Asian Granito (AGL) GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,Asian Granito (AGL),,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-ASIAN-GRANITO-AGL-CERAMIC-WALL-TILE-300X450-MM,Asian Granito (AGL) Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,Asian Granito (AGL),,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-ASIAN-GRANITO-AGL-PARKING-TILE-300X300-MM,Asian Granito (AGL) Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,Asian Granito (AGL),,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SIMPOLO-GVT-FLOOR-TILE-600X600-MM,Simpolo GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,Simpolo,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SIMPOLO-GVT-FLOOR-TILE-800X800-MM,Simpolo GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,Simpolo,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SIMPOLO-GVT-SLAB-TILE-600X1200-MM,Simpolo GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,Simpolo,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SIMPOLO-CERAMIC-WALL-TILE-300X450-MM,Simpolo Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,Simpolo,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SIMPOLO-PARKING-TILE-300X300-MM,Simpolo Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,Simpolo,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-VARMORA-GVT-FLOOR-TILE-600X600-MM,Varmora GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,Varmora,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-VARMORA-GVT-FLOOR-TILE-800X800-MM,Varmora GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,Varmora,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-VARMORA-GVT-SLAB-TILE-600X1200-MM,Varmora GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,Varmora,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-VARMORA-CERAMIC-WALL-TILE-300X450-MM,Varmora Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,Varmora,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-VARMORA-PARKING-TILE-300X300-MM,Varmora Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,Varmora,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SUNHEART-GVT-FLOOR-TILE-600X600-MM,Sunheart GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,Sunheart,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SUNHEART-GVT-FLOOR-TILE-800X800-MM,Sunheart GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,Sunheart,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SUNHEART-GVT-SLAB-TILE-600X1200-MM,Sunheart GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,Sunheart,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SUNHEART-CERAMIC-WALL-TILE-300X450-MM,Sunheart Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,Sunheart,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-SUNHEART-PARKING-TILE-300X300-MM,Sunheart Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,Sunheart,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-LAVISH-GVT-FLOOR-TILE-600X600-MM,Lavish GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,Lavish,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-LAVISH-GVT-FLOOR-TILE-800X800-MM,Lavish GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,Lavish,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-LAVISH-GVT-SLAB-TILE-600X1200-MM,Lavish GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,Lavish,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-LAVISH-CERAMIC-WALL-TILE-300X450-MM,Lavish Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,Lavish,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-LAVISH-PARKING-TILE-300X300-MM,Lavish Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,Lavish,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-QUTONE-GVT-FLOOR-TILE-600X600-MM,Qutone GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,Qutone,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-QUTONE-GVT-FLOOR-TILE-800X800-MM,Qutone GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,Qutone,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-QUTONE-GVT-SLAB-TILE-600X1200-MM,Qutone GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,Qutone,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-QUTONE-CERAMIC-WALL-TILE-300X450-MM,Qutone Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,Qutone,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-QUTONE-PARKING-TILE-300X300-MM,Qutone Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,Qutone,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-RAK-CERAMICS-GVT-FLOOR-TILE-600X600-MM,RAK Ceramics GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,RAK Ceramics,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-RAK-CERAMICS-GVT-FLOOR-TILE-800X800-MM,RAK Ceramics GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,RAK Ceramics,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-RAK-CERAMICS-GVT-SLAB-TILE-600X1200-MM,RAK Ceramics GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,RAK Ceramics,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-RAK-CERAMICS-CERAMIC-WALL-TILE-300X450-MM,RAK Ceramics Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,RAK Ceramics,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-RAK-CERAMICS-PARKING-TILE-300X300-MM,RAK Ceramics Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,RAK Ceramics,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-CERA-GVT-FLOOR-TILE-600X600-MM,Cera GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,Cera,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-CERA-GVT-FLOOR-TILE-800X800-MM,Cera GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,Cera,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-CERA-GVT-SLAB-TILE-600X1200-MM,Cera GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,Cera,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-CERA-CERAMIC-WALL-TILE-300X450-MM,Cera Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,Cera,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-CERA-PARKING-TILE-300X300-MM,Cera Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,Cera,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-NEXION-GVT-FLOOR-TILE-600X600-MM,Nexion GVT Floor Tile 600x600 mm,Tiles & Stone,Vitrified tiles,Nexion,,600x600 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-NEXION-GVT-FLOOR-TILE-800X800-MM,Nexion GVT Floor Tile 800x800 mm,Tiles & Stone,Vitrified tiles,Nexion,,800x800 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-NEXION-GVT-SLAB-TILE-600X1200-MM,Nexion GVT Slab Tile 600x1200 mm,Tiles & Stone,Vitrified tiles,Nexion,,600x1200 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-NEXION-CERAMIC-WALL-TILE-300X450-MM,Nexion Ceramic Wall Tile 300x450 mm,Tiles & Stone,Wall tiles,Nexion,,300x450 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
+TLS-NEXION-PARKING-TILE-300X300-MM,Nexion Parking Tile 300x300 mm,Tiles & Stone,Parking & outdoor tiles,Nexion,,300x300 mm,boxes,,18,6907,0,20,tiles farshi farsi flooring,0
 TLS-ABSOLUTE-BLACK-JET-BLACK-GRANITE-SLAB-16-18-MM,Absolute Black (Jet Black) Granite Slab (16-18 mm),Tiles & Stone,Granite,,Absolute Black (Jet Black),16-18 mm,sqft,,18,6802,0,200,stone patthar kitchen platform,1
 TLS-BLACK-GALAXY-GRANITE-SLAB-16-18-MM,Black Galaxy Granite Slab (16-18 mm),Tiles & Stone,Granite,,Black Galaxy,16-18 mm,sqft,,18,6802,0,200,stone patthar kitchen platform,1
 TLS-RAJASTHAN-BLACK-GRANITE-SLAB-16-18-MM,Rajasthan Black Granite Slab (16-18 mm),Tiles & Stone,Granite,,Rajasthan Black,16-18 mm,sqft,,18,6802,0,200,stone patthar kitchen platform,1
@@ -1812,182 +1812,182 @@ TLS-GRANITE-STEP-POLISHED-NOSING,"Granite Step (Polished, Nosing)",Tiles & Stone
 TLS-KOTA-STONE-STEP,Kota Stone Step,Tiles & Stone,Stone fabrication,,,1200x300 mm,sqft,,18,6802,0,50,,0
 TLS-MARBLE-WINDOW-SILL,Marble Window Sill,Tiles & Stone,Stone fabrication,,,per running ft,sqft,,18,6802,0,50,,0
 TLS-GRANITE-KITCHEN-PLATFORM-WITH-EDGE-MOULDING,Granite Kitchen Platform (with Edge Moulding),Tiles & Stone,Stone fabrication,,,per sqft,sqft,,18,6802,0,50,otta,0
-PNT-INTERIOR-EMULSION-ECONOMY-1-L,Interior Emulsion (Economy) (1 L),Paints,Paints & primers,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INTERIOR-EMULSION-ECONOMY-4-L,Interior Emulsion (Economy) (4 L),Paints,Paints & primers,,,4 L,liters,,18,3209,0,20,paint rang colour color,1
-PNT-INTERIOR-EMULSION-ECONOMY-10-L,Interior Emulsion (Economy) (10 L),Paints,Paints & primers,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INTERIOR-EMULSION-ECONOMY-20-L,Interior Emulsion (Economy) (20 L),Paints,Paints & primers,,,20 L,liters,,18,3209,0,20,paint rang colour color,1
-PNT-INTERIOR-EMULSION-PREMIUM-1-L,Interior Emulsion (Premium) (1 L),Paints,Paints & primers,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INTERIOR-EMULSION-PREMIUM-4-L,Interior Emulsion (Premium) (4 L),Paints,Paints & primers,,,4 L,liters,,18,3209,0,20,paint rang colour color,1
-PNT-INTERIOR-EMULSION-PREMIUM-10-L,Interior Emulsion (Premium) (10 L),Paints,Paints & primers,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INTERIOR-EMULSION-PREMIUM-20-L,Interior Emulsion (Premium) (20 L),Paints,Paints & primers,,,20 L,liters,,18,3209,0,20,paint rang colour color,1
-PNT-INTERIOR-EMULSION-LUXURY-1-L,Interior Emulsion (Luxury) (1 L),Paints,Paints & primers,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INTERIOR-EMULSION-LUXURY-4-L,Interior Emulsion (Luxury) (4 L),Paints,Paints & primers,,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INTERIOR-EMULSION-LUXURY-10-L,Interior Emulsion (Luxury) (10 L),Paints,Paints & primers,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INTERIOR-EMULSION-LUXURY-20-L,Interior Emulsion (Luxury) (20 L),Paints,Paints & primers,,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-EXTERIOR-EMULSION-ECONOMY-1-L,Exterior Emulsion (Economy) (1 L),Paints,Paints & primers,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-EXTERIOR-EMULSION-ECONOMY-4-L,Exterior Emulsion (Economy) (4 L),Paints,Paints & primers,,,4 L,liters,,18,3209,0,20,paint rang colour color,1
-PNT-EXTERIOR-EMULSION-ECONOMY-10-L,Exterior Emulsion (Economy) (10 L),Paints,Paints & primers,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-EXTERIOR-EMULSION-ECONOMY-20-L,Exterior Emulsion (Economy) (20 L),Paints,Paints & primers,,,20 L,liters,,18,3209,0,20,paint rang colour color,1
-PNT-EXTERIOR-EMULSION-PREMIUM-1-L,Exterior Emulsion (Premium) (1 L),Paints,Paints & primers,,,1 L,liters,,18,3209,0,20,paint rang colour color weather,0
-PNT-EXTERIOR-EMULSION-PREMIUM-4-L,Exterior Emulsion (Premium) (4 L),Paints,Paints & primers,,,4 L,liters,,18,3209,0,20,paint rang colour color weather,1
-PNT-EXTERIOR-EMULSION-PREMIUM-10-L,Exterior Emulsion (Premium) (10 L),Paints,Paints & primers,,,10 L,liters,,18,3209,0,20,paint rang colour color weather,0
-PNT-EXTERIOR-EMULSION-PREMIUM-20-L,Exterior Emulsion (Premium) (20 L),Paints,Paints & primers,,,20 L,liters,,18,3209,0,20,paint rang colour color weather,1
-PNT-ACRYLIC-DISTEMPER-1-L,Acrylic Distemper (1 L),Paints,Paints & primers,,,1 L,liters,,18,3209,0,20,paint rang colour color chuna,0
-PNT-ACRYLIC-DISTEMPER-4-L,Acrylic Distemper (4 L),Paints,Paints & primers,,,4 L,liters,,18,3209,0,20,paint rang colour color chuna,1
-PNT-ACRYLIC-DISTEMPER-10-L,Acrylic Distemper (10 L),Paints,Paints & primers,,,10 L,liters,,18,3209,0,20,paint rang colour color chuna,0
-PNT-ACRYLIC-DISTEMPER-20-L,Acrylic Distemper (20 L),Paints,Paints & primers,,,20 L,liters,,18,3209,0,20,paint rang colour color chuna,1
-PNT-INTERIOR-WALL-PRIMER-WATER-BASED-1-L,Interior Wall Primer (Water-Based) (1 L),Paints,Paints & primers,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INTERIOR-WALL-PRIMER-WATER-BASED-4-L,Interior Wall Primer (Water-Based) (4 L),Paints,Paints & primers,,,4 L,liters,,18,3209,0,20,paint rang colour color,1
-PNT-INTERIOR-WALL-PRIMER-WATER-BASED-10-L,Interior Wall Primer (Water-Based) (10 L),Paints,Paints & primers,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INTERIOR-WALL-PRIMER-WATER-BASED-20-L,Interior Wall Primer (Water-Based) (20 L),Paints,Paints & primers,,,20 L,liters,,18,3209,0,20,paint rang colour color,1
-PNT-EXTERIOR-WALL-PRIMER-1-L,Exterior Wall Primer (1 L),Paints,Paints & primers,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-EXTERIOR-WALL-PRIMER-4-L,Exterior Wall Primer (4 L),Paints,Paints & primers,,,4 L,liters,,18,3209,0,20,paint rang colour color,1
-PNT-EXTERIOR-WALL-PRIMER-10-L,Exterior Wall Primer (10 L),Paints,Paints & primers,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-EXTERIOR-WALL-PRIMER-20-L,Exterior Wall Primer (20 L),Paints,Paints & primers,,,20 L,liters,,18,3209,0,20,paint rang colour color,1
-PNT-CEMENT-PRIMER-SOLVENT-BASED-1-L,Cement Primer (Solvent-Based) (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-CEMENT-PRIMER-SOLVENT-BASED-4-L,Cement Primer (Solvent-Based) (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-CEMENT-PRIMER-SOLVENT-BASED-10-L,Cement Primer (Solvent-Based) (10 L),Paints,Paints & primers,,,10 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-CEMENT-PRIMER-SOLVENT-BASED-20-L,Cement Primer (Solvent-Based) (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-RED-OXIDE-METAL-PRIMER-1-L,Red Oxide Metal Primer (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-RED-OXIDE-METAL-PRIMER-4-L,Red Oxide Metal Primer (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,paint rang colour color,1
-PNT-RED-OXIDE-METAL-PRIMER-20-L,Red Oxide Metal Primer (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,paint rang colour color,1
-PNT-ZINC-CHROMATE-PRIMER-1-L,Zinc Chromate Primer (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,paint rang colour color metal,0
-PNT-ZINC-CHROMATE-PRIMER-4-L,Zinc Chromate Primer (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,paint rang colour color metal,0
-PNT-ZINC-CHROMATE-PRIMER-20-L,Zinc Chromate Primer (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,paint rang colour color metal,0
-PNT-WOOD-PRIMER-1-L,Wood Primer (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-WOOD-PRIMER-4-L,Wood Primer (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-WOOD-PRIMER-20-L,Wood Primer (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-SYNTHETIC-ENAMEL-GLOSS-1-L,Synthetic Enamel Gloss (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,paint rang colour color oil,0
-PNT-SYNTHETIC-ENAMEL-GLOSS-4-L,Synthetic Enamel Gloss (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,paint rang colour color oil,1
-PNT-SYNTHETIC-ENAMEL-GLOSS-20-L,Synthetic Enamel Gloss (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,paint rang colour color oil,1
-PNT-SYNTHETIC-ENAMEL-SATIN-1-L,Synthetic Enamel Satin (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-SYNTHETIC-ENAMEL-SATIN-4-L,Synthetic Enamel Satin (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-SYNTHETIC-ENAMEL-SATIN-20-L,Synthetic Enamel Satin (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-ALUMINIUM-PAINT-1-L,Aluminium Paint (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,rang colour color silver,0
-PNT-ALUMINIUM-PAINT-4-L,Aluminium Paint (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,rang colour color silver,0
-PNT-ALUMINIUM-PAINT-20-L,Aluminium Paint (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,rang colour color silver,0
-PNT-PU-WOOD-FINISH-INTERIOR-1-L,PU Wood Finish (Interior) (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,paint rang colour color polish,0
-PNT-PU-WOOD-FINISH-INTERIOR-4-L,PU Wood Finish (Interior) (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,paint rang colour color polish,0
-PNT-PU-WOOD-FINISH-INTERIOR-20-L,PU Wood Finish (Interior) (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,paint rang colour color polish,0
-PNT-MELAMINE-WOOD-FINISH-1-L,Melamine Wood Finish (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,paint rang colour color polish,0
-PNT-MELAMINE-WOOD-FINISH-4-L,Melamine Wood Finish (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,paint rang colour color polish,0
-PNT-MELAMINE-WOOD-FINISH-20-L,Melamine Wood Finish (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,paint rang colour color polish,0
-PNT-WOOD-VARNISH-1-L,Wood Varnish (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-WOOD-VARNISH-4-L,Wood Varnish (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-WOOD-VARNISH-20-L,Wood Varnish (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-FRENCH-POLISH-1-L,French Polish (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-FRENCH-POLISH-4-L,French Polish (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-FRENCH-POLISH-20-L,French Polish (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-TEXTURE-PAINT-1-L,Texture Paint (1 L),Paints,Paints & primers,,,1 L,liters,,18,3209,0,20,rang colour color,0
-PNT-TEXTURE-PAINT-4-L,Texture Paint (4 L),Paints,Paints & primers,,,4 L,liters,,18,3209,0,20,rang colour color,0
-PNT-TEXTURE-PAINT-10-L,Texture Paint (10 L),Paints,Paints & primers,,,10 L,liters,,18,3209,0,20,rang colour color,0
-PNT-TEXTURE-PAINT-20-L,Texture Paint (20 L),Paints,Paints & primers,,,20 L,liters,,18,3209,0,20,rang colour color,0
-PNT-EPOXY-FLOOR-COATING-1-L,Epoxy Floor Coating (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-EPOXY-FLOOR-COATING-4-L,Epoxy Floor Coating (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-EPOXY-FLOOR-COATING-10-L,Epoxy Floor Coating (10 L),Paints,Paints & primers,,,10 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-EPOXY-FLOOR-COATING-20-L,Epoxy Floor Coating (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-ROAD-MARKING-PAINT-1-L,Road Marking Paint (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,rang colour color,0
-PNT-ROAD-MARKING-PAINT-4-L,Road Marking Paint (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,rang colour color,0
-PNT-ROAD-MARKING-PAINT-10-L,Road Marking Paint (10 L),Paints,Paints & primers,,,10 L,liters,,18,3208,0,20,rang colour color,0
-PNT-ROAD-MARKING-PAINT-20-L,Road Marking Paint (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,rang colour color,0
-PNT-THINNER-GENERAL-PURPOSE-1-L,Thinner (General Purpose) (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-THINNER-GENERAL-PURPOSE-4-L,Thinner (General Purpose) (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,paint rang colour color,1
-PNT-THINNER-GENERAL-PURPOSE-20-L,Thinner (General Purpose) (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,paint rang colour color,1
-PNT-MINERAL-TURPENTINE-OIL-1-L,Mineral Turpentine Oil (1 L),Paints,Paints & primers,,,1 L,liters,,18,3208,0,20,paint rang colour color mto,0
-PNT-MINERAL-TURPENTINE-OIL-4-L,Mineral Turpentine Oil (4 L),Paints,Paints & primers,,,4 L,liters,,18,3208,0,20,paint rang colour color mto,0
-PNT-MINERAL-TURPENTINE-OIL-20-L,Mineral Turpentine Oil (20 L),Paints,Paints & primers,,,20 L,liters,,18,3208,0,20,paint rang colour color mto,0
-PNT-WATERPROOF-EXTERIOR-COATING-ELASTOMERIC-1-L,Waterproof Exterior Coating (Elastomeric) (1 L),Paints,Paints & primers,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-WATERPROOF-EXTERIOR-COATING-ELASTOMERIC-4-L,Waterproof Exterior Coating (Elastomeric) (4 L),Paints,Paints & primers,,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-WATERPROOF-EXTERIOR-COATING-ELASTOMERIC-10-L,Waterproof Exterior Coating (Elastomeric) (10 L),Paints,Paints & primers,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-WATERPROOF-EXTERIOR-COATING-ELASTOMERIC-20-L,Waterproof Exterior Coating (Elastomeric) (20 L),Paints,Paints & primers,,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-ROYALE-LUXURY-EMULSION-4-L,Asian Paints Royale Luxury Emulsion (4 L),Paints,Paints & primers,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-ROYALE-LUXURY-EMULSION-20-L,Asian Paints Royale Luxury Emulsion (20 L),Paints,Paints & primers,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-APCOLITE-PREMIUM-EMULSION-4-L,Asian Paints Apcolite Premium Emulsion (4 L),Paints,Paints & primers,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-APCOLITE-PREMIUM-EMULSION-20-L,Asian Paints Apcolite Premium Emulsion (20 L),Paints,Paints & primers,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-TRACTOR-EMULSION-4-L,Asian Paints Tractor Emulsion (4 L),Paints,Paints & primers,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-TRACTOR-EMULSION-20-L,Asian Paints Tractor Emulsion (20 L),Paints,Paints & primers,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-TRACTOR-UNO-ACRYLIC-DISTEMPER-4-L,Asian Paints Tractor Uno Acrylic Distemper (4 L),Paints,Paints & primers,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-TRACTOR-UNO-ACRYLIC-DISTEMPER-20-L,Asian Paints Tractor Uno Acrylic Distemper (20 L),Paints,Paints & primers,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-APEX-WEATHERPROOF-EMULSION-4-L,Asian Paints Apex Weatherproof Emulsion (4 L),Paints,Paints & primers,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-APEX-WEATHERPROOF-EMULSION-20-L,Asian Paints Apex Weatherproof Emulsion (20 L),Paints,Paints & primers,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-APEX-ULTIMA-EXTERIOR-EMULSION-4-L,Asian Paints Apex Ultima Exterior Emulsion (4 L),Paints,Paints & primers,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-APEX-ULTIMA-EXTERIOR-EMULSION-20-L,Asian Paints Apex Ultima Exterior Emulsion (20 L),Paints,Paints & primers,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-ACE-EXTERIOR-EMULSION-4-L,Asian Paints Ace Exterior Emulsion (4 L),Paints,Paints & primers,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-ACE-EXTERIOR-EMULSION-20-L,Asian Paints Ace Exterior Emulsion (20 L),Paints,Paints & primers,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-APCOLITE-PREMIUM-GLOSS-ENAMEL-4-L,Asian Paints Apcolite Premium Gloss Enamel (4 L),Paints,Paints & primers,Asian Paints,,4 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-APCOLITE-PREMIUM-GLOSS-ENAMEL-20-L,Asian Paints Apcolite Premium Gloss Enamel (20 L),Paints,Paints & primers,Asian Paints,,20 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-INTERIOR-WALL-PRIMER-4-L,Asian Paints Interior Wall Primer (4 L),Paints,Paints & primers,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-INTERIOR-WALL-PRIMER-20-L,Asian Paints Interior Wall Primer (20 L),Paints,Paints & primers,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-EXTERIOR-WALL-PRIMER-4-L,Asian Paints Exterior Wall Primer (4 L),Paints,Paints & primers,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-ASIAN-PAINTS-EXTERIOR-WALL-PRIMER-20-L,Asian Paints Exterior Wall Primer (20 L),Paints,Paints & primers,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BERGER-SILK-GLAMOR-LUXURY-EMULSION-4-L,Berger Silk Glamor Luxury Emulsion (4 L),Paints,Paints & primers,Berger,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BERGER-SILK-GLAMOR-LUXURY-EMULSION-20-L,Berger Silk Glamor Luxury Emulsion (20 L),Paints,Paints & primers,Berger,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BERGER-EASY-CLEAN-EMULSION-4-L,Berger Easy Clean Emulsion (4 L),Paints,Paints & primers,Berger,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BERGER-EASY-CLEAN-EMULSION-20-L,Berger Easy Clean Emulsion (20 L),Paints,Paints & primers,Berger,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BERGER-BISON-EMULSION-4-L,Berger Bison Emulsion (4 L),Paints,Paints & primers,Berger,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BERGER-BISON-EMULSION-20-L,Berger Bison Emulsion (20 L),Paints,Paints & primers,Berger,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BERGER-BISON-ACRYLIC-DISTEMPER-4-L,Berger Bison Acrylic Distemper (4 L),Paints,Paints & primers,Berger,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BERGER-BISON-ACRYLIC-DISTEMPER-20-L,Berger Bison Acrylic Distemper (20 L),Paints,Paints & primers,Berger,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BERGER-WEATHERCOAT-ANTI-DUSTT-EXTERIOR-4-L,Berger WeatherCoat Anti Dustt Exterior (4 L),Paints,Paints & primers,Berger,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BERGER-WEATHERCOAT-ANTI-DUSTT-EXTERIOR-20-L,Berger WeatherCoat Anti Dustt Exterior (20 L),Paints,Paints & primers,Berger,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BERGER-LUXOL-HI-GLOSS-ENAMEL-4-L,Berger Luxol Hi-Gloss Enamel (4 L),Paints,Paints & primers,Berger,,4 L,liters,,18,3208,0,20,paint rang colour color hi-gloss,0
-PNT-BERGER-LUXOL-HI-GLOSS-ENAMEL-20-L,Berger Luxol Hi-Gloss Enamel (20 L),Paints,Paints & primers,Berger,,20 L,liters,,18,3208,0,20,paint rang colour color hi-gloss,0
-PNT-BERGER-INTERIOR-WALL-PRIMER-4-L,Berger Interior Wall Primer (4 L),Paints,Paints & primers,Berger,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BERGER-INTERIOR-WALL-PRIMER-20-L,Berger Interior Wall Primer (20 L),Paints,Paints & primers,Berger,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-NEROLAC-IMPRESSIONS-LUXURY-EMULSION-4-L,Nerolac Impressions Luxury Emulsion (4 L),Paints,Paints & primers,Nerolac,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-NEROLAC-IMPRESSIONS-LUXURY-EMULSION-20-L,Nerolac Impressions Luxury Emulsion (20 L),Paints,Paints & primers,Nerolac,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-NEROLAC-BEAUTY-SMOOTH-FINISH-EMULSION-4-L,Nerolac Beauty Smooth Finish Emulsion (4 L),Paints,Paints & primers,Nerolac,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-NEROLAC-BEAUTY-SMOOTH-FINISH-EMULSION-20-L,Nerolac Beauty Smooth Finish Emulsion (20 L),Paints,Paints & primers,Nerolac,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-NEROLAC-EXCEL-EXTERIOR-EMULSION-4-L,Nerolac Excel Exterior Emulsion (4 L),Paints,Paints & primers,Nerolac,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-NEROLAC-EXCEL-EXTERIOR-EMULSION-20-L,Nerolac Excel Exterior Emulsion (20 L),Paints,Paints & primers,Nerolac,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-NEROLAC-SURAKSHA-EXTERIOR-EMULSION-4-L,Nerolac Suraksha Exterior Emulsion (4 L),Paints,Paints & primers,Nerolac,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-NEROLAC-SURAKSHA-EXTERIOR-EMULSION-20-L,Nerolac Suraksha Exterior Emulsion (20 L),Paints,Paints & primers,Nerolac,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-NEROLAC-SYNTHETIC-HI-GLOSS-ENAMEL-4-L,Nerolac Synthetic Hi-Gloss Enamel (4 L),Paints,Paints & primers,Nerolac,,4 L,liters,,18,3208,0,20,paint rang colour color hi-gloss,0
-PNT-NEROLAC-SYNTHETIC-HI-GLOSS-ENAMEL-20-L,Nerolac Synthetic Hi-Gloss Enamel (20 L),Paints,Paints & primers,Nerolac,,20 L,liters,,18,3208,0,20,paint rang colour color hi-gloss,0
-PNT-NEROLAC-INTERIOR-WALL-PRIMER-4-L,Nerolac Interior Wall Primer (4 L),Paints,Paints & primers,Nerolac,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-NEROLAC-INTERIOR-WALL-PRIMER-20-L,Nerolac Interior Wall Primer (20 L),Paints,Paints & primers,Nerolac,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-DULUX-VELVET-TOUCH-LUXURY-EMULSION-4-L,Dulux Velvet Touch Luxury Emulsion (4 L),Paints,Paints & primers,Dulux,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-DULUX-VELVET-TOUCH-LUXURY-EMULSION-20-L,Dulux Velvet Touch Luxury Emulsion (20 L),Paints,Paints & primers,Dulux,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-DULUX-PROMISE-INTERIOR-EMULSION-4-L,Dulux Promise Interior Emulsion (4 L),Paints,Paints & primers,Dulux,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-DULUX-PROMISE-INTERIOR-EMULSION-20-L,Dulux Promise Interior Emulsion (20 L),Paints,Paints & primers,Dulux,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-DULUX-WEATHERSHIELD-EXTERIOR-EMULSION-4-L,Dulux Weathershield Exterior Emulsion (4 L),Paints,Paints & primers,Dulux,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-DULUX-WEATHERSHIELD-EXTERIOR-EMULSION-20-L,Dulux Weathershield Exterior Emulsion (20 L),Paints,Paints & primers,Dulux,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-DULUX-PROMISE-EXTERIOR-EMULSION-4-L,Dulux Promise Exterior Emulsion (4 L),Paints,Paints & primers,Dulux,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-DULUX-PROMISE-EXTERIOR-EMULSION-20-L,Dulux Promise Exterior Emulsion (20 L),Paints,Paints & primers,Dulux,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-DULUX-GLOSS-ENAMEL-4-L,Dulux Gloss Enamel (4 L),Paints,Paints & primers,Dulux,,4 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-DULUX-GLOSS-ENAMEL-20-L,Dulux Gloss Enamel (20 L),Paints,Paints & primers,Dulux,,20 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-DULUX-INTERIOR-WALL-PRIMER-4-L,Dulux Interior Wall Primer (4 L),Paints,Paints & primers,Dulux,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-DULUX-INTERIOR-WALL-PRIMER-20-L,Dulux Interior Wall Primer (20 L),Paints,Paints & primers,Dulux,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-NIPPON-PAINT-INTERIOR-LUXURY-EMULSION-4-L,Nippon Paint Interior Luxury Emulsion (4 L),Paints,Paints & primers,Nippon Paint,,4 L,liters,,18,3209,0,20,rang colour color,0
-PNT-NIPPON-PAINT-INTERIOR-LUXURY-EMULSION-20-L,Nippon Paint Interior Luxury Emulsion (20 L),Paints,Paints & primers,Nippon Paint,,20 L,liters,,18,3209,0,20,rang colour color,0
-PNT-NIPPON-PAINT-INTERIOR-EMULSION-4-L,Nippon Paint Interior Emulsion (4 L),Paints,Paints & primers,Nippon Paint,,4 L,liters,,18,3209,0,20,rang colour color,0
-PNT-NIPPON-PAINT-INTERIOR-EMULSION-20-L,Nippon Paint Interior Emulsion (20 L),Paints,Paints & primers,Nippon Paint,,20 L,liters,,18,3209,0,20,rang colour color,0
-PNT-NIPPON-PAINT-WEATHERBOND-EXTERIOR-EMULSION-4-L,Nippon Paint Weatherbond Exterior Emulsion (4 L),Paints,Paints & primers,Nippon Paint,,4 L,liters,,18,3209,0,20,rang colour color,0
-PNT-NIPPON-PAINT-WEATHERBOND-EXTERIOR-EMULSION-20-L,Nippon Paint Weatherbond Exterior Emulsion (20 L),Paints,Paints & primers,Nippon Paint,,20 L,liters,,18,3209,0,20,rang colour color,0
-PNT-NIPPON-PAINT-SYNTHETIC-ENAMEL-4-L,Nippon Paint Synthetic Enamel (4 L),Paints,Paints & primers,Nippon Paint,,4 L,liters,,18,3208,0,20,rang colour color,0
-PNT-NIPPON-PAINT-SYNTHETIC-ENAMEL-20-L,Nippon Paint Synthetic Enamel (20 L),Paints,Paints & primers,Nippon Paint,,20 L,liters,,18,3208,0,20,rang colour color,0
-PNT-INDIGO-PAINTS-INTERIOR-EMULSION-4-L,Indigo Paints Interior Emulsion (4 L),Paints,Paints & primers,Indigo Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INDIGO-PAINTS-INTERIOR-EMULSION-20-L,Indigo Paints Interior Emulsion (20 L),Paints,Paints & primers,Indigo Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INDIGO-PAINTS-EXTERIOR-EMULSION-4-L,Indigo Paints Exterior Emulsion (4 L),Paints,Paints & primers,Indigo Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INDIGO-PAINTS-EXTERIOR-EMULSION-20-L,Indigo Paints Exterior Emulsion (20 L),Paints,Paints & primers,Indigo Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INDIGO-PAINTS-METALLIC-EMULSION-4-L,Indigo Paints Metallic Emulsion (4 L),Paints,Paints & primers,Indigo Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-INDIGO-PAINTS-METALLIC-EMULSION-20-L,Indigo Paints Metallic Emulsion (20 L),Paints,Paints & primers,Indigo Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-JSW-PAINTS-INTERIOR-EMULSION-4-L,JSW Paints Interior Emulsion (4 L),Paints,Paints & primers,JSW Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-JSW-PAINTS-INTERIOR-EMULSION-20-L,JSW Paints Interior Emulsion (20 L),Paints,Paints & primers,JSW Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-JSW-PAINTS-EXTERIOR-EMULSION-4-L,JSW Paints Exterior Emulsion (4 L),Paints,Paints & primers,JSW Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-JSW-PAINTS-EXTERIOR-EMULSION-20-L,JSW Paints Exterior Emulsion (20 L),Paints,Paints & primers,JSW Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-JSW-PAINTS-SYNTHETIC-ENAMEL-4-L,JSW Paints Synthetic Enamel (4 L),Paints,Paints & primers,JSW Paints,,4 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-JSW-PAINTS-SYNTHETIC-ENAMEL-20-L,JSW Paints Synthetic Enamel (20 L),Paints,Paints & primers,JSW Paints,,20 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-BIRLA-OPUS-INTERIOR-LUXURY-EMULSION-4-L,Birla Opus Interior Luxury Emulsion (4 L),Paints,Paints & primers,Birla Opus,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BIRLA-OPUS-INTERIOR-LUXURY-EMULSION-20-L,Birla Opus Interior Luxury Emulsion (20 L),Paints,Paints & primers,Birla Opus,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BIRLA-OPUS-INTERIOR-EMULSION-4-L,Birla Opus Interior Emulsion (4 L),Paints,Paints & primers,Birla Opus,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BIRLA-OPUS-INTERIOR-EMULSION-20-L,Birla Opus Interior Emulsion (20 L),Paints,Paints & primers,Birla Opus,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BIRLA-OPUS-EXTERIOR-EMULSION-4-L,Birla Opus Exterior Emulsion (4 L),Paints,Paints & primers,Birla Opus,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-BIRLA-OPUS-EXTERIOR-EMULSION-20-L,Birla Opus Exterior Emulsion (20 L),Paints,Paints & primers,Birla Opus,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-SHALIMAR-PAINTS-INTERIOR-EMULSION-4-L,Shalimar Paints Interior Emulsion (4 L),Paints,Paints & primers,Shalimar Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-SHALIMAR-PAINTS-INTERIOR-EMULSION-20-L,Shalimar Paints Interior Emulsion (20 L),Paints,Paints & primers,Shalimar Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
-PNT-SHALIMAR-PAINTS-SYNTHETIC-ENAMEL-4-L,Shalimar Paints Synthetic Enamel (4 L),Paints,Paints & primers,Shalimar Paints,,4 L,liters,,18,3208,0,20,paint rang colour color,0
-PNT-SHALIMAR-PAINTS-SYNTHETIC-ENAMEL-20-L,Shalimar Paints Synthetic Enamel (20 L),Paints,Paints & primers,Shalimar Paints,,20 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-INTERIOR-EMULSION-ECONOMY-1-L,Interior Emulsion (Economy) (1 L),Paints,Interior emulsions,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INTERIOR-EMULSION-ECONOMY-4-L,Interior Emulsion (Economy) (4 L),Paints,Interior emulsions,,,4 L,liters,,18,3209,0,20,paint rang colour color,1
+PNT-INTERIOR-EMULSION-ECONOMY-10-L,Interior Emulsion (Economy) (10 L),Paints,Interior emulsions,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INTERIOR-EMULSION-ECONOMY-20-L,Interior Emulsion (Economy) (20 L),Paints,Interior emulsions,,,20 L,liters,,18,3209,0,20,paint rang colour color,1
+PNT-INTERIOR-EMULSION-PREMIUM-1-L,Interior Emulsion (Premium) (1 L),Paints,Interior emulsions,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INTERIOR-EMULSION-PREMIUM-4-L,Interior Emulsion (Premium) (4 L),Paints,Interior emulsions,,,4 L,liters,,18,3209,0,20,paint rang colour color,1
+PNT-INTERIOR-EMULSION-PREMIUM-10-L,Interior Emulsion (Premium) (10 L),Paints,Interior emulsions,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INTERIOR-EMULSION-PREMIUM-20-L,Interior Emulsion (Premium) (20 L),Paints,Interior emulsions,,,20 L,liters,,18,3209,0,20,paint rang colour color,1
+PNT-INTERIOR-EMULSION-LUXURY-1-L,Interior Emulsion (Luxury) (1 L),Paints,Interior emulsions,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INTERIOR-EMULSION-LUXURY-4-L,Interior Emulsion (Luxury) (4 L),Paints,Interior emulsions,,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INTERIOR-EMULSION-LUXURY-10-L,Interior Emulsion (Luxury) (10 L),Paints,Interior emulsions,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INTERIOR-EMULSION-LUXURY-20-L,Interior Emulsion (Luxury) (20 L),Paints,Interior emulsions,,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-EXTERIOR-EMULSION-ECONOMY-1-L,Exterior Emulsion (Economy) (1 L),Paints,Exterior emulsions,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-EXTERIOR-EMULSION-ECONOMY-4-L,Exterior Emulsion (Economy) (4 L),Paints,Exterior emulsions,,,4 L,liters,,18,3209,0,20,paint rang colour color,1
+PNT-EXTERIOR-EMULSION-ECONOMY-10-L,Exterior Emulsion (Economy) (10 L),Paints,Exterior emulsions,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-EXTERIOR-EMULSION-ECONOMY-20-L,Exterior Emulsion (Economy) (20 L),Paints,Exterior emulsions,,,20 L,liters,,18,3209,0,20,paint rang colour color,1
+PNT-EXTERIOR-EMULSION-PREMIUM-1-L,Exterior Emulsion (Premium) (1 L),Paints,Exterior emulsions,,,1 L,liters,,18,3209,0,20,paint rang colour color weather,0
+PNT-EXTERIOR-EMULSION-PREMIUM-4-L,Exterior Emulsion (Premium) (4 L),Paints,Exterior emulsions,,,4 L,liters,,18,3209,0,20,paint rang colour color weather,1
+PNT-EXTERIOR-EMULSION-PREMIUM-10-L,Exterior Emulsion (Premium) (10 L),Paints,Exterior emulsions,,,10 L,liters,,18,3209,0,20,paint rang colour color weather,0
+PNT-EXTERIOR-EMULSION-PREMIUM-20-L,Exterior Emulsion (Premium) (20 L),Paints,Exterior emulsions,,,20 L,liters,,18,3209,0,20,paint rang colour color weather,1
+PNT-ACRYLIC-DISTEMPER-1-L,Acrylic Distemper (1 L),Paints,Distempers,,,1 L,liters,,18,3209,0,20,paint rang colour color chuna,0
+PNT-ACRYLIC-DISTEMPER-4-L,Acrylic Distemper (4 L),Paints,Distempers,,,4 L,liters,,18,3209,0,20,paint rang colour color chuna,1
+PNT-ACRYLIC-DISTEMPER-10-L,Acrylic Distemper (10 L),Paints,Distempers,,,10 L,liters,,18,3209,0,20,paint rang colour color chuna,0
+PNT-ACRYLIC-DISTEMPER-20-L,Acrylic Distemper (20 L),Paints,Distempers,,,20 L,liters,,18,3209,0,20,paint rang colour color chuna,1
+PNT-INTERIOR-WALL-PRIMER-WATER-BASED-1-L,Interior Wall Primer (Water-Based) (1 L),Paints,Primers,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INTERIOR-WALL-PRIMER-WATER-BASED-4-L,Interior Wall Primer (Water-Based) (4 L),Paints,Primers,,,4 L,liters,,18,3209,0,20,paint rang colour color,1
+PNT-INTERIOR-WALL-PRIMER-WATER-BASED-10-L,Interior Wall Primer (Water-Based) (10 L),Paints,Primers,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INTERIOR-WALL-PRIMER-WATER-BASED-20-L,Interior Wall Primer (Water-Based) (20 L),Paints,Primers,,,20 L,liters,,18,3209,0,20,paint rang colour color,1
+PNT-EXTERIOR-WALL-PRIMER-1-L,Exterior Wall Primer (1 L),Paints,Primers,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-EXTERIOR-WALL-PRIMER-4-L,Exterior Wall Primer (4 L),Paints,Primers,,,4 L,liters,,18,3209,0,20,paint rang colour color,1
+PNT-EXTERIOR-WALL-PRIMER-10-L,Exterior Wall Primer (10 L),Paints,Primers,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-EXTERIOR-WALL-PRIMER-20-L,Exterior Wall Primer (20 L),Paints,Primers,,,20 L,liters,,18,3209,0,20,paint rang colour color,1
+PNT-CEMENT-PRIMER-SOLVENT-BASED-1-L,Cement Primer (Solvent-Based) (1 L),Paints,Primers,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-CEMENT-PRIMER-SOLVENT-BASED-4-L,Cement Primer (Solvent-Based) (4 L),Paints,Primers,,,4 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-CEMENT-PRIMER-SOLVENT-BASED-10-L,Cement Primer (Solvent-Based) (10 L),Paints,Primers,,,10 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-CEMENT-PRIMER-SOLVENT-BASED-20-L,Cement Primer (Solvent-Based) (20 L),Paints,Primers,,,20 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-RED-OXIDE-METAL-PRIMER-1-L,Red Oxide Metal Primer (1 L),Paints,Primers,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-RED-OXIDE-METAL-PRIMER-4-L,Red Oxide Metal Primer (4 L),Paints,Primers,,,4 L,liters,,18,3208,0,20,paint rang colour color,1
+PNT-RED-OXIDE-METAL-PRIMER-20-L,Red Oxide Metal Primer (20 L),Paints,Primers,,,20 L,liters,,18,3208,0,20,paint rang colour color,1
+PNT-ZINC-CHROMATE-PRIMER-1-L,Zinc Chromate Primer (1 L),Paints,Primers,,,1 L,liters,,18,3208,0,20,paint rang colour color metal,0
+PNT-ZINC-CHROMATE-PRIMER-4-L,Zinc Chromate Primer (4 L),Paints,Primers,,,4 L,liters,,18,3208,0,20,paint rang colour color metal,0
+PNT-ZINC-CHROMATE-PRIMER-20-L,Zinc Chromate Primer (20 L),Paints,Primers,,,20 L,liters,,18,3208,0,20,paint rang colour color metal,0
+PNT-WOOD-PRIMER-1-L,Wood Primer (1 L),Paints,Primers,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-WOOD-PRIMER-4-L,Wood Primer (4 L),Paints,Primers,,,4 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-WOOD-PRIMER-20-L,Wood Primer (20 L),Paints,Primers,,,20 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-SYNTHETIC-ENAMEL-GLOSS-1-L,Synthetic Enamel Gloss (1 L),Paints,Enamels & metal paints,,,1 L,liters,,18,3208,0,20,paint rang colour color oil,0
+PNT-SYNTHETIC-ENAMEL-GLOSS-4-L,Synthetic Enamel Gloss (4 L),Paints,Enamels & metal paints,,,4 L,liters,,18,3208,0,20,paint rang colour color oil,1
+PNT-SYNTHETIC-ENAMEL-GLOSS-20-L,Synthetic Enamel Gloss (20 L),Paints,Enamels & metal paints,,,20 L,liters,,18,3208,0,20,paint rang colour color oil,1
+PNT-SYNTHETIC-ENAMEL-SATIN-1-L,Synthetic Enamel Satin (1 L),Paints,Enamels & metal paints,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-SYNTHETIC-ENAMEL-SATIN-4-L,Synthetic Enamel Satin (4 L),Paints,Enamels & metal paints,,,4 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-SYNTHETIC-ENAMEL-SATIN-20-L,Synthetic Enamel Satin (20 L),Paints,Enamels & metal paints,,,20 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-ALUMINIUM-PAINT-1-L,Aluminium Paint (1 L),Paints,Enamels & metal paints,,,1 L,liters,,18,3208,0,20,rang colour color silver,0
+PNT-ALUMINIUM-PAINT-4-L,Aluminium Paint (4 L),Paints,Enamels & metal paints,,,4 L,liters,,18,3208,0,20,rang colour color silver,0
+PNT-ALUMINIUM-PAINT-20-L,Aluminium Paint (20 L),Paints,Enamels & metal paints,,,20 L,liters,,18,3208,0,20,rang colour color silver,0
+PNT-PU-WOOD-FINISH-INTERIOR-1-L,PU Wood Finish (Interior) (1 L),Paints,Wood finishes,,,1 L,liters,,18,3208,0,20,paint rang colour color polish,0
+PNT-PU-WOOD-FINISH-INTERIOR-4-L,PU Wood Finish (Interior) (4 L),Paints,Wood finishes,,,4 L,liters,,18,3208,0,20,paint rang colour color polish,0
+PNT-PU-WOOD-FINISH-INTERIOR-20-L,PU Wood Finish (Interior) (20 L),Paints,Wood finishes,,,20 L,liters,,18,3208,0,20,paint rang colour color polish,0
+PNT-MELAMINE-WOOD-FINISH-1-L,Melamine Wood Finish (1 L),Paints,Wood finishes,,,1 L,liters,,18,3208,0,20,paint rang colour color polish,0
+PNT-MELAMINE-WOOD-FINISH-4-L,Melamine Wood Finish (4 L),Paints,Wood finishes,,,4 L,liters,,18,3208,0,20,paint rang colour color polish,0
+PNT-MELAMINE-WOOD-FINISH-20-L,Melamine Wood Finish (20 L),Paints,Wood finishes,,,20 L,liters,,18,3208,0,20,paint rang colour color polish,0
+PNT-WOOD-VARNISH-1-L,Wood Varnish (1 L),Paints,Wood finishes,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-WOOD-VARNISH-4-L,Wood Varnish (4 L),Paints,Wood finishes,,,4 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-WOOD-VARNISH-20-L,Wood Varnish (20 L),Paints,Wood finishes,,,20 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-FRENCH-POLISH-1-L,French Polish (1 L),Paints,Wood finishes,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-FRENCH-POLISH-4-L,French Polish (4 L),Paints,Wood finishes,,,4 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-FRENCH-POLISH-20-L,French Polish (20 L),Paints,Wood finishes,,,20 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-TEXTURE-PAINT-1-L,Texture Paint (1 L),Paints,Speciality coatings,,,1 L,liters,,18,3209,0,20,rang colour color,0
+PNT-TEXTURE-PAINT-4-L,Texture Paint (4 L),Paints,Speciality coatings,,,4 L,liters,,18,3209,0,20,rang colour color,0
+PNT-TEXTURE-PAINT-10-L,Texture Paint (10 L),Paints,Speciality coatings,,,10 L,liters,,18,3209,0,20,rang colour color,0
+PNT-TEXTURE-PAINT-20-L,Texture Paint (20 L),Paints,Speciality coatings,,,20 L,liters,,18,3209,0,20,rang colour color,0
+PNT-EPOXY-FLOOR-COATING-1-L,Epoxy Floor Coating (1 L),Paints,Speciality coatings,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-EPOXY-FLOOR-COATING-4-L,Epoxy Floor Coating (4 L),Paints,Speciality coatings,,,4 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-EPOXY-FLOOR-COATING-10-L,Epoxy Floor Coating (10 L),Paints,Speciality coatings,,,10 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-EPOXY-FLOOR-COATING-20-L,Epoxy Floor Coating (20 L),Paints,Speciality coatings,,,20 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-ROAD-MARKING-PAINT-1-L,Road Marking Paint (1 L),Paints,Speciality coatings,,,1 L,liters,,18,3208,0,20,rang colour color,0
+PNT-ROAD-MARKING-PAINT-4-L,Road Marking Paint (4 L),Paints,Speciality coatings,,,4 L,liters,,18,3208,0,20,rang colour color,0
+PNT-ROAD-MARKING-PAINT-10-L,Road Marking Paint (10 L),Paints,Speciality coatings,,,10 L,liters,,18,3208,0,20,rang colour color,0
+PNT-ROAD-MARKING-PAINT-20-L,Road Marking Paint (20 L),Paints,Speciality coatings,,,20 L,liters,,18,3208,0,20,rang colour color,0
+PNT-THINNER-GENERAL-PURPOSE-1-L,Thinner (General Purpose) (1 L),Paints,Thinners & solvents,,,1 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-THINNER-GENERAL-PURPOSE-4-L,Thinner (General Purpose) (4 L),Paints,Thinners & solvents,,,4 L,liters,,18,3208,0,20,paint rang colour color,1
+PNT-THINNER-GENERAL-PURPOSE-20-L,Thinner (General Purpose) (20 L),Paints,Thinners & solvents,,,20 L,liters,,18,3208,0,20,paint rang colour color,1
+PNT-MINERAL-TURPENTINE-OIL-1-L,Mineral Turpentine Oil (1 L),Paints,Thinners & solvents,,,1 L,liters,,18,3208,0,20,paint rang colour color mto,0
+PNT-MINERAL-TURPENTINE-OIL-4-L,Mineral Turpentine Oil (4 L),Paints,Thinners & solvents,,,4 L,liters,,18,3208,0,20,paint rang colour color mto,0
+PNT-MINERAL-TURPENTINE-OIL-20-L,Mineral Turpentine Oil (20 L),Paints,Thinners & solvents,,,20 L,liters,,18,3208,0,20,paint rang colour color mto,0
+PNT-WATERPROOF-EXTERIOR-COATING-ELASTOMERIC-1-L,Waterproof Exterior Coating (Elastomeric) (1 L),Paints,Speciality coatings,,,1 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-WATERPROOF-EXTERIOR-COATING-ELASTOMERIC-4-L,Waterproof Exterior Coating (Elastomeric) (4 L),Paints,Speciality coatings,,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-WATERPROOF-EXTERIOR-COATING-ELASTOMERIC-10-L,Waterproof Exterior Coating (Elastomeric) (10 L),Paints,Speciality coatings,,,10 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-WATERPROOF-EXTERIOR-COATING-ELASTOMERIC-20-L,Waterproof Exterior Coating (Elastomeric) (20 L),Paints,Speciality coatings,,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-ROYALE-LUXURY-EMULSION-4-L,Asian Paints Royale Luxury Emulsion (4 L),Paints,Interior emulsions,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-ROYALE-LUXURY-EMULSION-20-L,Asian Paints Royale Luxury Emulsion (20 L),Paints,Interior emulsions,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-APCOLITE-PREMIUM-EMULSION-4-L,Asian Paints Apcolite Premium Emulsion (4 L),Paints,Interior emulsions,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-APCOLITE-PREMIUM-EMULSION-20-L,Asian Paints Apcolite Premium Emulsion (20 L),Paints,Interior emulsions,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-TRACTOR-EMULSION-4-L,Asian Paints Tractor Emulsion (4 L),Paints,Interior emulsions,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-TRACTOR-EMULSION-20-L,Asian Paints Tractor Emulsion (20 L),Paints,Interior emulsions,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-TRACTOR-UNO-ACRYLIC-DISTEMPER-4-L,Asian Paints Tractor Uno Acrylic Distemper (4 L),Paints,Distempers,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-TRACTOR-UNO-ACRYLIC-DISTEMPER-20-L,Asian Paints Tractor Uno Acrylic Distemper (20 L),Paints,Distempers,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-APEX-WEATHERPROOF-EMULSION-4-L,Asian Paints Apex Weatherproof Emulsion (4 L),Paints,Exterior emulsions,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-APEX-WEATHERPROOF-EMULSION-20-L,Asian Paints Apex Weatherproof Emulsion (20 L),Paints,Exterior emulsions,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-APEX-ULTIMA-EXTERIOR-EMULSION-4-L,Asian Paints Apex Ultima Exterior Emulsion (4 L),Paints,Exterior emulsions,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-APEX-ULTIMA-EXTERIOR-EMULSION-20-L,Asian Paints Apex Ultima Exterior Emulsion (20 L),Paints,Exterior emulsions,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-ACE-EXTERIOR-EMULSION-4-L,Asian Paints Ace Exterior Emulsion (4 L),Paints,Exterior emulsions,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-ACE-EXTERIOR-EMULSION-20-L,Asian Paints Ace Exterior Emulsion (20 L),Paints,Exterior emulsions,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-APCOLITE-PREMIUM-GLOSS-ENAMEL-4-L,Asian Paints Apcolite Premium Gloss Enamel (4 L),Paints,Enamels & metal paints,Asian Paints,,4 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-APCOLITE-PREMIUM-GLOSS-ENAMEL-20-L,Asian Paints Apcolite Premium Gloss Enamel (20 L),Paints,Enamels & metal paints,Asian Paints,,20 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-INTERIOR-WALL-PRIMER-4-L,Asian Paints Interior Wall Primer (4 L),Paints,Primers,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-INTERIOR-WALL-PRIMER-20-L,Asian Paints Interior Wall Primer (20 L),Paints,Primers,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-EXTERIOR-WALL-PRIMER-4-L,Asian Paints Exterior Wall Primer (4 L),Paints,Primers,Asian Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-ASIAN-PAINTS-EXTERIOR-WALL-PRIMER-20-L,Asian Paints Exterior Wall Primer (20 L),Paints,Primers,Asian Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BERGER-SILK-GLAMOR-LUXURY-EMULSION-4-L,Berger Silk Glamor Luxury Emulsion (4 L),Paints,Interior emulsions,Berger,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BERGER-SILK-GLAMOR-LUXURY-EMULSION-20-L,Berger Silk Glamor Luxury Emulsion (20 L),Paints,Interior emulsions,Berger,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BERGER-EASY-CLEAN-EMULSION-4-L,Berger Easy Clean Emulsion (4 L),Paints,Interior emulsions,Berger,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BERGER-EASY-CLEAN-EMULSION-20-L,Berger Easy Clean Emulsion (20 L),Paints,Interior emulsions,Berger,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BERGER-BISON-EMULSION-4-L,Berger Bison Emulsion (4 L),Paints,Interior emulsions,Berger,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BERGER-BISON-EMULSION-20-L,Berger Bison Emulsion (20 L),Paints,Interior emulsions,Berger,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BERGER-BISON-ACRYLIC-DISTEMPER-4-L,Berger Bison Acrylic Distemper (4 L),Paints,Distempers,Berger,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BERGER-BISON-ACRYLIC-DISTEMPER-20-L,Berger Bison Acrylic Distemper (20 L),Paints,Distempers,Berger,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BERGER-WEATHERCOAT-ANTI-DUSTT-EXTERIOR-4-L,Berger WeatherCoat Anti Dustt Exterior (4 L),Paints,Exterior emulsions,Berger,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BERGER-WEATHERCOAT-ANTI-DUSTT-EXTERIOR-20-L,Berger WeatherCoat Anti Dustt Exterior (20 L),Paints,Exterior emulsions,Berger,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BERGER-LUXOL-HI-GLOSS-ENAMEL-4-L,Berger Luxol Hi-Gloss Enamel (4 L),Paints,Enamels & metal paints,Berger,,4 L,liters,,18,3208,0,20,paint rang colour color hi-gloss,0
+PNT-BERGER-LUXOL-HI-GLOSS-ENAMEL-20-L,Berger Luxol Hi-Gloss Enamel (20 L),Paints,Enamels & metal paints,Berger,,20 L,liters,,18,3208,0,20,paint rang colour color hi-gloss,0
+PNT-BERGER-INTERIOR-WALL-PRIMER-4-L,Berger Interior Wall Primer (4 L),Paints,Primers,Berger,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BERGER-INTERIOR-WALL-PRIMER-20-L,Berger Interior Wall Primer (20 L),Paints,Primers,Berger,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-NEROLAC-IMPRESSIONS-LUXURY-EMULSION-4-L,Nerolac Impressions Luxury Emulsion (4 L),Paints,Interior emulsions,Nerolac,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-NEROLAC-IMPRESSIONS-LUXURY-EMULSION-20-L,Nerolac Impressions Luxury Emulsion (20 L),Paints,Interior emulsions,Nerolac,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-NEROLAC-BEAUTY-SMOOTH-FINISH-EMULSION-4-L,Nerolac Beauty Smooth Finish Emulsion (4 L),Paints,Interior emulsions,Nerolac,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-NEROLAC-BEAUTY-SMOOTH-FINISH-EMULSION-20-L,Nerolac Beauty Smooth Finish Emulsion (20 L),Paints,Interior emulsions,Nerolac,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-NEROLAC-EXCEL-EXTERIOR-EMULSION-4-L,Nerolac Excel Exterior Emulsion (4 L),Paints,Exterior emulsions,Nerolac,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-NEROLAC-EXCEL-EXTERIOR-EMULSION-20-L,Nerolac Excel Exterior Emulsion (20 L),Paints,Exterior emulsions,Nerolac,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-NEROLAC-SURAKSHA-EXTERIOR-EMULSION-4-L,Nerolac Suraksha Exterior Emulsion (4 L),Paints,Exterior emulsions,Nerolac,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-NEROLAC-SURAKSHA-EXTERIOR-EMULSION-20-L,Nerolac Suraksha Exterior Emulsion (20 L),Paints,Exterior emulsions,Nerolac,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-NEROLAC-SYNTHETIC-HI-GLOSS-ENAMEL-4-L,Nerolac Synthetic Hi-Gloss Enamel (4 L),Paints,Enamels & metal paints,Nerolac,,4 L,liters,,18,3208,0,20,paint rang colour color hi-gloss,0
+PNT-NEROLAC-SYNTHETIC-HI-GLOSS-ENAMEL-20-L,Nerolac Synthetic Hi-Gloss Enamel (20 L),Paints,Enamels & metal paints,Nerolac,,20 L,liters,,18,3208,0,20,paint rang colour color hi-gloss,0
+PNT-NEROLAC-INTERIOR-WALL-PRIMER-4-L,Nerolac Interior Wall Primer (4 L),Paints,Primers,Nerolac,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-NEROLAC-INTERIOR-WALL-PRIMER-20-L,Nerolac Interior Wall Primer (20 L),Paints,Primers,Nerolac,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-DULUX-VELVET-TOUCH-LUXURY-EMULSION-4-L,Dulux Velvet Touch Luxury Emulsion (4 L),Paints,Interior emulsions,Dulux,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-DULUX-VELVET-TOUCH-LUXURY-EMULSION-20-L,Dulux Velvet Touch Luxury Emulsion (20 L),Paints,Interior emulsions,Dulux,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-DULUX-PROMISE-INTERIOR-EMULSION-4-L,Dulux Promise Interior Emulsion (4 L),Paints,Interior emulsions,Dulux,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-DULUX-PROMISE-INTERIOR-EMULSION-20-L,Dulux Promise Interior Emulsion (20 L),Paints,Interior emulsions,Dulux,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-DULUX-WEATHERSHIELD-EXTERIOR-EMULSION-4-L,Dulux Weathershield Exterior Emulsion (4 L),Paints,Exterior emulsions,Dulux,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-DULUX-WEATHERSHIELD-EXTERIOR-EMULSION-20-L,Dulux Weathershield Exterior Emulsion (20 L),Paints,Exterior emulsions,Dulux,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-DULUX-PROMISE-EXTERIOR-EMULSION-4-L,Dulux Promise Exterior Emulsion (4 L),Paints,Exterior emulsions,Dulux,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-DULUX-PROMISE-EXTERIOR-EMULSION-20-L,Dulux Promise Exterior Emulsion (20 L),Paints,Exterior emulsions,Dulux,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-DULUX-GLOSS-ENAMEL-4-L,Dulux Gloss Enamel (4 L),Paints,Enamels & metal paints,Dulux,,4 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-DULUX-GLOSS-ENAMEL-20-L,Dulux Gloss Enamel (20 L),Paints,Enamels & metal paints,Dulux,,20 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-DULUX-INTERIOR-WALL-PRIMER-4-L,Dulux Interior Wall Primer (4 L),Paints,Primers,Dulux,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-DULUX-INTERIOR-WALL-PRIMER-20-L,Dulux Interior Wall Primer (20 L),Paints,Primers,Dulux,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-NIPPON-PAINT-INTERIOR-LUXURY-EMULSION-4-L,Nippon Paint Interior Luxury Emulsion (4 L),Paints,Interior emulsions,Nippon Paint,,4 L,liters,,18,3209,0,20,rang colour color,0
+PNT-NIPPON-PAINT-INTERIOR-LUXURY-EMULSION-20-L,Nippon Paint Interior Luxury Emulsion (20 L),Paints,Interior emulsions,Nippon Paint,,20 L,liters,,18,3209,0,20,rang colour color,0
+PNT-NIPPON-PAINT-INTERIOR-EMULSION-4-L,Nippon Paint Interior Emulsion (4 L),Paints,Interior emulsions,Nippon Paint,,4 L,liters,,18,3209,0,20,rang colour color,0
+PNT-NIPPON-PAINT-INTERIOR-EMULSION-20-L,Nippon Paint Interior Emulsion (20 L),Paints,Interior emulsions,Nippon Paint,,20 L,liters,,18,3209,0,20,rang colour color,0
+PNT-NIPPON-PAINT-WEATHERBOND-EXTERIOR-EMULSION-4-L,Nippon Paint Weatherbond Exterior Emulsion (4 L),Paints,Exterior emulsions,Nippon Paint,,4 L,liters,,18,3209,0,20,rang colour color,0
+PNT-NIPPON-PAINT-WEATHERBOND-EXTERIOR-EMULSION-20-L,Nippon Paint Weatherbond Exterior Emulsion (20 L),Paints,Exterior emulsions,Nippon Paint,,20 L,liters,,18,3209,0,20,rang colour color,0
+PNT-NIPPON-PAINT-SYNTHETIC-ENAMEL-4-L,Nippon Paint Synthetic Enamel (4 L),Paints,Enamels & metal paints,Nippon Paint,,4 L,liters,,18,3208,0,20,rang colour color,0
+PNT-NIPPON-PAINT-SYNTHETIC-ENAMEL-20-L,Nippon Paint Synthetic Enamel (20 L),Paints,Enamels & metal paints,Nippon Paint,,20 L,liters,,18,3208,0,20,rang colour color,0
+PNT-INDIGO-PAINTS-INTERIOR-EMULSION-4-L,Indigo Paints Interior Emulsion (4 L),Paints,Interior emulsions,Indigo Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INDIGO-PAINTS-INTERIOR-EMULSION-20-L,Indigo Paints Interior Emulsion (20 L),Paints,Interior emulsions,Indigo Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INDIGO-PAINTS-EXTERIOR-EMULSION-4-L,Indigo Paints Exterior Emulsion (4 L),Paints,Exterior emulsions,Indigo Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INDIGO-PAINTS-EXTERIOR-EMULSION-20-L,Indigo Paints Exterior Emulsion (20 L),Paints,Exterior emulsions,Indigo Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INDIGO-PAINTS-METALLIC-EMULSION-4-L,Indigo Paints Metallic Emulsion (4 L),Paints,Speciality coatings,Indigo Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-INDIGO-PAINTS-METALLIC-EMULSION-20-L,Indigo Paints Metallic Emulsion (20 L),Paints,Speciality coatings,Indigo Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-JSW-PAINTS-INTERIOR-EMULSION-4-L,JSW Paints Interior Emulsion (4 L),Paints,Interior emulsions,JSW Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-JSW-PAINTS-INTERIOR-EMULSION-20-L,JSW Paints Interior Emulsion (20 L),Paints,Interior emulsions,JSW Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-JSW-PAINTS-EXTERIOR-EMULSION-4-L,JSW Paints Exterior Emulsion (4 L),Paints,Exterior emulsions,JSW Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-JSW-PAINTS-EXTERIOR-EMULSION-20-L,JSW Paints Exterior Emulsion (20 L),Paints,Exterior emulsions,JSW Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-JSW-PAINTS-SYNTHETIC-ENAMEL-4-L,JSW Paints Synthetic Enamel (4 L),Paints,Enamels & metal paints,JSW Paints,,4 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-JSW-PAINTS-SYNTHETIC-ENAMEL-20-L,JSW Paints Synthetic Enamel (20 L),Paints,Enamels & metal paints,JSW Paints,,20 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-BIRLA-OPUS-INTERIOR-LUXURY-EMULSION-4-L,Birla Opus Interior Luxury Emulsion (4 L),Paints,Interior emulsions,Birla Opus,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BIRLA-OPUS-INTERIOR-LUXURY-EMULSION-20-L,Birla Opus Interior Luxury Emulsion (20 L),Paints,Interior emulsions,Birla Opus,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BIRLA-OPUS-INTERIOR-EMULSION-4-L,Birla Opus Interior Emulsion (4 L),Paints,Interior emulsions,Birla Opus,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BIRLA-OPUS-INTERIOR-EMULSION-20-L,Birla Opus Interior Emulsion (20 L),Paints,Interior emulsions,Birla Opus,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BIRLA-OPUS-EXTERIOR-EMULSION-4-L,Birla Opus Exterior Emulsion (4 L),Paints,Exterior emulsions,Birla Opus,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-BIRLA-OPUS-EXTERIOR-EMULSION-20-L,Birla Opus Exterior Emulsion (20 L),Paints,Exterior emulsions,Birla Opus,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-SHALIMAR-PAINTS-INTERIOR-EMULSION-4-L,Shalimar Paints Interior Emulsion (4 L),Paints,Interior emulsions,Shalimar Paints,,4 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-SHALIMAR-PAINTS-INTERIOR-EMULSION-20-L,Shalimar Paints Interior Emulsion (20 L),Paints,Interior emulsions,Shalimar Paints,,20 L,liters,,18,3209,0,20,paint rang colour color,0
+PNT-SHALIMAR-PAINTS-SYNTHETIC-ENAMEL-4-L,Shalimar Paints Synthetic Enamel (4 L),Paints,Enamels & metal paints,Shalimar Paints,,4 L,liters,,18,3208,0,20,paint rang colour color,0
+PNT-SHALIMAR-PAINTS-SYNTHETIC-ENAMEL-20-L,Shalimar Paints Synthetic Enamel (20 L),Paints,Enamels & metal paints,Shalimar Paints,,20 L,liters,,18,3208,0,20,paint rang colour color,0
 PNT-WHITE-CEMENT-BASED-WALL-PUTTY-20-KG,White Cement Based Wall Putty (20 kg),Paints,Wall putty,,,20 kg,bags,,18,3214,0,20,putti,1
 PNT-WHITE-CEMENT-BASED-WALL-PUTTY-40-KG,White Cement Based Wall Putty (40 kg),Paints,Wall putty,,,40 kg,bags,,18,3214,0,20,putti,1
 PNT-ACRYLIC-WALL-PUTTY-INTERIOR-20-KG,Acrylic Wall Putty (Interior) (20 kg),Paints,Wall putty,,,20 kg,kg,,18,3214,0,40,putti,0
@@ -2174,25 +2174,25 @@ ROF-HIL-CHARMINAR-FIBRE-CEMENT-ROOFING-SHEET-8-FT,HIL Charminar Fibre Cement Roo
 ROF-HIL-CHARMINAR-FIBRE-CEMENT-ROOFING-SHEET-10-FT,HIL Charminar Fibre Cement Roofing Sheet 10 ft,Roofing,Cement sheets,HIL Charminar,,10 ft,pieces,,18,6811,0,20,patra tin shed,0
 ROF-RAMCO-HILUX-FIBRE-CEMENT-ROOFING-SHEET-8-FT,Ramco Hilux Fibre Cement Roofing Sheet 8 ft,Roofing,Cement sheets,Ramco Hilux,,8 ft,pieces,,18,6811,0,20,patra tin shed,0
 ROF-RAMCO-HILUX-FIBRE-CEMENT-ROOFING-SHEET-10-FT,Ramco Hilux Fibre Cement Roofing Sheet 10 ft,Roofing,Cement sheets,Ramco Hilux,,10 ft,pieces,,18,6811,0,20,patra tin shed,0
-ROF-POLYCARBONATE-MULTIWALL-SHEET-4-MM,Polycarbonate Multiwall Sheet 4 mm,Roofing,Sheets & tiles,,,4 mm,sqft,,18,3920,0,20,roofing patra tin shed transparent,0
-ROF-POLYCARBONATE-MULTIWALL-SHEET-6-MM,Polycarbonate Multiwall Sheet 6 mm,Roofing,Sheets & tiles,,,6 mm,sqft,,18,3920,0,20,roofing patra tin shed,0
-ROF-POLYCARBONATE-SOLID-SHEET-2-MM,Polycarbonate Solid Sheet 2 mm,Roofing,Sheets & tiles,,,2 mm,sqft,,18,3920,0,20,roofing patra tin shed,0
-ROF-POLYCARBONATE-SOLID-SHEET-3-MM,Polycarbonate Solid Sheet 3 mm,Roofing,Sheets & tiles,,,3 mm,sqft,,18,3920,0,20,roofing patra tin shed,0
-ROF-FRP-TRANSLUCENT-ROOFING-SHEET-1P5-MM,FRP Translucent Roofing Sheet 1.5 mm,Roofing,Sheets & tiles,,,1.5 mm,sqft,,18,3921,0,20,patra tin shed transparent fibre,1
-ROF-PVC-ROOFING-SHEET-CORRUGATED-2-MM,PVC Roofing Sheet (Corrugated) 2 mm,Roofing,Sheets & tiles,,,2 mm,sqft,,18,3921,0,20,patra tin shed,0
-ROF-MANGALORE-ROOF-TILE-CLAY,Mangalore Roof Tile (Clay),Roofing,Roofing accessories,,,,pieces,,12,6905,0,20,roofing sheet patra tin shed kaul kaula naliya,1
-ROF-CLAY-RIDGE-TILE,Clay Ridge Tile,Roofing,Roofing accessories,,,,pieces,,12,6905,0,20,roofing sheet patra tin shed,0
-ROF-CLAY-CEILING-TILE,Clay Ceiling Tile,Roofing,Roofing accessories,,,,pieces,,12,6905,0,20,roofing sheet patra tin shed,0
-ROF-ROOF-SHINGLES-ASPHALT,Roof Shingles (Asphalt),Roofing,Sheets & tiles,,,,sqft,,18,6807,0,20,roofing sheet patra tin shed,0
-ROF-PUF-INSULATED-ROOF-PANEL-30-MM,PUF Insulated Roof Panel 30 mm,Roofing,Roofing accessories,,,30 mm,sqft,,18,7308,0,20,roofing sheet patra tin shed sandwich,0
-ROF-PUF-INSULATED-ROOF-PANEL-50-MM,PUF Insulated Roof Panel 50 mm,Roofing,Roofing accessories,,,50 mm,sqft,,18,7308,0,20,roofing sheet patra tin shed sandwich,0
+ROF-POLYCARBONATE-MULTIWALL-SHEET-4-MM,Polycarbonate Multiwall Sheet 4 mm,Roofing,Polycarbonate & FRP sheets,,,4 mm,sqft,,18,3920,0,20,roofing patra tin shed transparent,0
+ROF-POLYCARBONATE-MULTIWALL-SHEET-6-MM,Polycarbonate Multiwall Sheet 6 mm,Roofing,Polycarbonate & FRP sheets,,,6 mm,sqft,,18,3920,0,20,roofing patra tin shed,0
+ROF-POLYCARBONATE-SOLID-SHEET-2-MM,Polycarbonate Solid Sheet 2 mm,Roofing,Polycarbonate & FRP sheets,,,2 mm,sqft,,18,3920,0,20,roofing patra tin shed,0
+ROF-POLYCARBONATE-SOLID-SHEET-3-MM,Polycarbonate Solid Sheet 3 mm,Roofing,Polycarbonate & FRP sheets,,,3 mm,sqft,,18,3920,0,20,roofing patra tin shed,0
+ROF-FRP-TRANSLUCENT-ROOFING-SHEET-1P5-MM,FRP Translucent Roofing Sheet 1.5 mm,Roofing,Polycarbonate & FRP sheets,,,1.5 mm,sqft,,18,3921,0,20,patra tin shed transparent fibre,1
+ROF-PVC-ROOFING-SHEET-CORRUGATED-2-MM,PVC Roofing Sheet (Corrugated) 2 mm,Roofing,Polycarbonate & FRP sheets,,,2 mm,sqft,,18,3921,0,20,patra tin shed,0
+ROF-MANGALORE-ROOF-TILE-CLAY,Mangalore Roof Tile (Clay),Roofing,Roof tiles & shingles,,,,pieces,,12,6905,0,20,roofing sheet patra tin shed kaul kaula naliya,1
+ROF-CLAY-RIDGE-TILE,Clay Ridge Tile,Roofing,Roof tiles & shingles,,,,pieces,,12,6905,0,20,roofing sheet patra tin shed,0
+ROF-CLAY-CEILING-TILE,Clay Ceiling Tile,Roofing,Roof tiles & shingles,,,,pieces,,12,6905,0,20,roofing sheet patra tin shed,0
+ROF-ROOF-SHINGLES-ASPHALT,Roof Shingles (Asphalt),Roofing,Roof tiles & shingles,,,,sqft,,18,6807,0,20,roofing sheet patra tin shed,0
+ROF-PUF-INSULATED-ROOF-PANEL-30-MM,PUF Insulated Roof Panel 30 mm,Roofing,Insulated panels & underlay,,,30 mm,sqft,,18,7308,0,20,roofing sheet patra tin shed sandwich,0
+ROF-PUF-INSULATED-ROOF-PANEL-50-MM,PUF Insulated Roof Panel 50 mm,Roofing,Insulated panels & underlay,,,50 mm,sqft,,18,7308,0,20,roofing sheet patra tin shed sandwich,0
 ROF-TURBO-ROOF-VENTILATOR-24-INCH,Turbo Roof Ventilator 24 inch,Roofing,Roofing accessories,,,24 inch,pieces,,18,8414,0,20,roofing sheet patra tin shed air,1
 ROF-RIDGE-CAP-COLOUR-COATED,Ridge Cap (Colour Coated),Roofing,Roofing accessories,,,,meter,,18,7210,0,20,roofing sheet patra tin shed,1
 ROF-ROOF-GUTTER-PVC,Roof Gutter (PVC),Roofing,Roofing accessories,,,,meter,,18,3925,0,20,roofing sheet patra tin shed rain,0
 ROF-ROOF-GUTTER-METAL,Roof Gutter (Metal),Roofing,Roofing accessories,,,,meter,,18,7308,0,20,roofing sheet patra tin shed,0
 ROF-C-PURLIN-GI-100X50-MM,C Purlin (GI) 100x50 mm,Roofing,Roofing accessories,,,100x50 mm,kg,,18,7216,0,20,roofing sheet patra tin shed,0
 ROF-Z-PURLIN-GI-150X60-MM,Z Purlin (GI) 150x60 mm,Roofing,Roofing accessories,,,150x60 mm,kg,,18,7216,0,20,roofing sheet patra tin shed,0
-ROF-ROOFING-UNDERLAY-INSULATION-BUBBLE-FOIL,Roofing Underlay / Insulation (Bubble Foil),Roofing,Sheets & tiles,,,,sqft,,18,3921,0,20,sheet patra tin shed,0
+ROF-ROOFING-UNDERLAY-INSULATION-BUBBLE-FOIL,Roofing Underlay / Insulation (Bubble Foil),Roofing,Insulated panels & underlay,,,,sqft,,18,3921,0,20,sheet patra tin shed,0
 ROF-BITUMEN-WASHER,Bitumen Washer,Roofing,Roofing accessories,,,,pieces,,18,4016,0,20,roofing sheet patra tin shed,0
 GLA-CLEAR-FLOAT-GLASS-3P5-MM,Clear Float Glass 3.5 mm,Glass & Aluminium,Glass,,,3.5 mm,sqft,,18,7005,0,100,kaanch kanch kach plain,0
 GLA-CLEAR-FLOAT-GLASS-4-MM,Clear Float Glass 4 mm,Glass & Aluminium,Glass,,,4 mm,sqft,,18,7005,0,100,kaanch kanch kach plain,1
