@@ -21,6 +21,9 @@ export function proxy(request: NextRequest) {
     "/privacy-policy", 
     "/xsite-marketing",
     "/test",
+    // Super-admin pages sign in with their own form (/api/super-admin/login); the
+    // page shell is public and every API call it makes needs the super-admin token
+    "/super-admin",
   ];
 
   // Check if the current path or any parent path is public

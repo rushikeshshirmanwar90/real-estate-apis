@@ -52,6 +52,8 @@ export async function sendNotificationsToRecipients(
   // Look up Expo push tokens from the database
   const tokenDocs = await PushToken.find({
     userId: { $in: recipientUserIds },
+    // Skip devices switched off (e.g. the phone now belongs to another login)
+    isActive: { $ne: false },
   }).lean();
 
   console.log(`📱 Found ${tokenDocs.length} push tokens`);

@@ -264,6 +264,24 @@ const buildingSchema = new Schema(
       type: Boolean,
       default: false,
     },
+
+    // Row-house houses only (buildings with rowHouseId): the customer who owns
+    // this whole house. Apartment flats use floors[].units[].customerInfo instead.
+    ownerInfo: {
+      type: new Schema(
+        {
+          customerId: { type: Schema.Types.ObjectId, ref: "Customers", required: true },
+          name: { type: String, required: false },
+          phone: { type: String, required: false },
+          email: { type: String, required: false },
+          assignedAt: { type: Date, default: Date.now },
+          assignedBy: { type: String, required: false },
+        },
+        { _id: false }
+      ),
+      required: false,
+      default: undefined,
+    },
   },
   {
     timestamps: true,
@@ -276,6 +294,9 @@ buildingSchema.index({ rowHouseId: 1 });
 buildingSchema.index({ 'floors.floorNumber': 1 });
 buildingSchema.index({ 'floors.units.status': 1 });
 buildingSchema.index({ 'floors.units.type': 1 });
+// Customer ownership lookups (customer app: "my flats / my houses")
+buildingSchema.index({ 'floors.units.customerInfo.customerId': 1 });
+buildingSchema.index({ 'ownerInfo.customerId': 1 }, { sparse: true });
 
 // Safe model registration to prevent data loss during redeployment
 let Building: Model<any>;

@@ -274,7 +274,7 @@ describe('PushTokenManager', () => {
     });
 
     it('should handle cleanup errors gracefully', async () => {
-      (PushToken.find as jest.Mock).mockRejectedValue(new Error('Database error'));
+      (PushToken.find as jest.Mock).mockReturnValue({ lean: jest.fn().mockRejectedValue(new Error('Database error')) });
 
       const result = await PushTokenManager.cleanupInvalidTokens();
 
@@ -309,7 +309,7 @@ describe('PushTokenManager', () => {
     });
 
     it('should handle health refresh errors', async () => {
-      (PushToken.find as jest.Mock).mockRejectedValue(new Error('Database error'));
+      (PushToken.find as jest.Mock).mockReturnValue({ lean: jest.fn().mockRejectedValue(new Error('Database error')) });
 
       const result = await PushTokenManager.refreshTokenHealth();
 
@@ -437,13 +437,14 @@ describe('PushTokenManager', () => {
   });
 
   describe('error handling and resilience', () => {
-    it('should handle database connection failures gracefully', async () => {
-      (PushToken.find as jest.Mock).mockRejectedValue(new Error('Connection failed'));
+    it('should report database connection failures with a clear error', async () => {
+      (PushToken.find as jest.Mock).mockReturnValue({ lean: jest.fn().mockRejectedValue(new Error('Connection failed')) });
 
-      const result = await PushTokenManager.getActiveTokensForUsers(['user1']);
-
-      expect(result.tokens).toHaveLength(0);
-      // Should not throw, should handle gracefully
+      // Throws a clear error rather than reporting "no tokens"; its caller,
+      // PushNotificationService.sendToUsers, catches it and returns a failed result.
+      await expect(PushTokenManager.getActiveTokensForUsers(['user1'])).rejects.toThrow(
+        'Failed to fetch active tokens: Connection failed'
+      );
     });
 
     it('should handle partial batch failures', async () => {

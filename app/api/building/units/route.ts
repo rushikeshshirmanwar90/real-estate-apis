@@ -244,6 +244,12 @@ export const DELETE = async (req: NextRequest) => {
       return errorResponse("Unit not found", 404);
     }
     const deletedUnit = floor.units[unitIndex];
+    if (deletedUnit.customerInfo?.customerId) {
+      return errorResponse(
+        "This flat is linked to a customer account. Unlink the customer before deleting the flat.",
+        409
+      );
+    }
     floor.units.splice(unitIndex, 1);
     // Update floor's total units count
     floor.totalUnits = floor.units.length;
@@ -336,16 +342,30 @@ export const PUT = async (req: NextRequest) => {
         return errorResponse("Unit number already exists on this floor", 400);
       }
     }
+    // A unit linked to a customer login (via /api/customer/assign) must be unlinked
+    // first; otherwise the customer would keep a dangling "my flat" entry.
+    const linkedCustomerId = unit.customerInfo?.customerId;
+    if (linkedCustomerId) {
+      const clearsCustomer =
+        body.customerInfo !== undefined &&
+        !(body.customerInfo && (body.customerInfo.name?.trim() || body.customerInfo.phone?.trim() || body.customerInfo.email?.trim()));
+      if (clearsCustomer || (body.status && body.status !== 'Booked')) {
+        return errorResponse(
+          "This flat is linked to a customer account. Unlink the customer before changing its status or removing the buyer.",
+          409
+        );
+      }
+    }
     // Update unit fields
     if (body.unitNumber) unit.unitNumber = body.unitNumber.trim();
     if (body.type) unit.type = body.type;
     if (body.area) unit.area = Number(body.area);
     if (body.status) {
-      unit.status = body.status;
       // Set booking date if status is changed to Booked
       if (body.status === 'Booked' && unit.status !== 'Booked') {
         unit.bookingDate = new Date();
       }
+      unit.status = body.status;
     }
     if (body.sold !== undefined) unit.sold = body.sold; // Update sold status
     if (body.description !== undefined) unit.description = body.description;
@@ -357,7 +377,11 @@ export const PUT = async (req: NextRequest) => {
         body.customerInfo.email?.trim()
       );
       if (hasCustomerData) {
+        // Keep the link and pricing fields (customerId, prices, assignedBy) that this
+        // form doesn't send; only the contact details are edited here
+        const existing = unit.customerInfo?.toObject ? unit.customerInfo.toObject() : (unit.customerInfo || {});
         unit.customerInfo = {
+          ...existing,
           name: body.customerInfo.name?.trim() || null,
           phone: body.customerInfo.phone?.trim() || null,
           email: body.customerInfo.email?.trim() || null

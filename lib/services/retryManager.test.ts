@@ -590,7 +590,7 @@ describe('RetryManager', () => {
             maxAttempts: fc.integer({ min: 2, max: 3 }), // At least 2 attempts for meaningful testing
             initialDelayMs: fc.integer({ min: 100, max: 1000 }),
             maxDelayMs: fc.integer({ min: 2000, max: 10000 }),
-            backoffFactor: fc.float({ min: 1.5, max: 2.5 }),
+            backoffFactor: fc.float({ min: 1.5, max: 2.5, noNaN: true }), // fc.float yields NaN unless noNaN
             jitterType: fc.constantFrom('NONE', 'FULL'),
             circuitBreakerThreshold: fc.integer({ min: 3, max: 5 }), // Higher threshold to avoid interference
             circuitBreakerResetTimeoutMs: fc.integer({ min: 1000, max: 5000 }),
@@ -818,7 +818,7 @@ describe('RetryManager', () => {
         fc.asyncProperty(
           fc.constantFrom('NONE', 'FULL', 'EQUAL', 'DECORRELATED'),
           fc.integer({ min: 1000, max: 3000 }), // initialDelayMs
-          fc.float({ min: 1.5, max: 2.5 }), // backoffFactor
+          fc.float({ min: 1.5, max: 2.5, noNaN: true }), // backoffFactor (fc.float yields NaN unless noNaN)
           fc.integer({ min: 0, max: 2 }), // attemptCount
           async (jitterType, initialDelayMs, backoffFactor, attemptCount) => {
             const config = {

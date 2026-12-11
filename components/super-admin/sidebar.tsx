@@ -12,6 +12,7 @@ import {
     Receipt,
     Layers2,
     Calendar,
+    Store,
 } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -45,6 +46,7 @@ export function AdminSidebar() {
         { name: "Client", href: "/super-admin/clients", icon: Receipt },
         { name: "Agency", href: "/super-admin/agency", icon: Layers2 },
         { name: "License Management", href: "/super-admin/license-management", icon: Calendar },
+        { name: "Vendors", href: "/super-admin/vendors", icon: Store },
     ]
 
     return (

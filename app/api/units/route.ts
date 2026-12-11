@@ -213,6 +213,18 @@ export const PUT = async (req: NextRequest) => {
     const wasBooked = currentUnit.status === 'Booked' || currentUnit.status === 'Sold';
     const willBeBooked = body.status === 'Booked' || body.status === 'Sold';
 
+    // Units linked to a customer login keep their link; unlink via /api/customer/assign first
+    const linkedCustomerId = currentUnit.customerInfo?.customerId;
+    if (linkedCustomerId) {
+      if (!willBeBooked) {
+        return errorResponse(
+          "This flat is linked to a customer account. Unlink the customer before changing its status.",
+          409
+        );
+      }
+      body.customerInfo = { ...(currentUnit.customerInfo || {}), ...(body.customerInfo || {}), customerId: linkedCustomerId };
+    }
+
     // Update specific unit in the floor
     const updateQuery: any = {
       $set: {
@@ -333,6 +345,13 @@ export const DELETE = async (req: NextRequest) => {
     
     if (!unitToDelete) {
       return errorResponse("Unit not found", 404);
+    }
+
+    if (unitToDelete.customerInfo?.customerId) {
+      return errorResponse(
+        "This flat is linked to a customer account. Unlink the customer before deleting the flat.",
+        409
+      );
     }
 
     const wasBooked = unitToDelete.status === 'Booked' || unitToDelete.status === 'Sold';

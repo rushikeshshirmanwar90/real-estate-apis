@@ -7,6 +7,8 @@ import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { isValidEmail, sanitizeInput } from "@/lib/utils/validation";
 import { logger } from "@/lib/utils/logger";
 import { Model, Document } from "mongoose";
+import { goLiveBlocker, markVendorEmailVerified, tryGoLive } from "@/lib/services/vendorService";
+import type { IVendor } from "@/lib/models/Xsite/Vendor";
 
 // Type definitions for the models
 interface ClientDocument extends Document {
@@ -260,16 +262,79 @@ export const POST = async (req: NextRequest) => {
           }
           break;
 
-        case 'customer':
-          // For customers, use the LoginUser record itself
+        case 'customer': {
+          // Flat/house buyers live in the Customer collection; clientId is the
+          // builder they bought from (not their own id)
+          const customerModule = await import("@/lib/models/users/Customer");
+          const CustomerModel = customerModule.Customer as Model<any>;
+          const customer = await CustomerModel.findOne({ email }).lean() as any;
+          if (!customer) {
+            logger.error("No customer record found for customer login", { email });
+            return errorResponse("Account configuration error. Please contact your builder.", 404);
+          }
+          if (!customer.clientId) {
+            logger.error("Customer has no clientId", { email, customerId: customer._id });
+            return errorResponse("Your account isn't linked to a builder yet. Please contact your builder.", 403);
+          }
+          clientId = customer.clientId.toString();
           userDetails = {
-            id: loginUser._id,
-            email: loginUser.email,
+            id: customer._id,
+            email: customer.email,
+            firstName: customer.firstName,
+            lastName: customer.lastName,
+            phoneNumber: customer.phoneNumber,
             userType: loginUser.userType,
           };
-          clientId = loginUser._id.toString(); // Use loginUser ID as clientId for customers
-          logger.info("Customer login successful", { email, customerId: loginUser._id });
+          logger.info("Customer login successful", { email, customerId: customer._id, clientId });
           break;
+        }
+
+        case 'vendor': {
+          // Shops selling material (Xsite-Vendor-Plan.md step 4). Not part of any
+          // builder company, so clientId stays null.
+          const { Vendor: VendorModel } = await import("@/lib/models/Xsite/Vendor");
+          type LoginVendor = Pick<IVendor, "email" | "shopName" | "ownerName" | "phone" | "status" | "suspendedReason" | "gstin" | "address" | "emailVerifiedAt"> & { _id: unknown };
+          let vendor = (await VendorModel.findOne({ email }).lean()) as LoginVendor | null;
+          if (!vendor) {
+            logger.error("No Vendor record found for vendor login", { email });
+            return errorResponse("Shop account not found. Please contact support.", 404);
+          }
+          if (vendor.status === "suspended") {
+            logger.warn("Suspended vendor tried to log in", { email, vendorId: vendor._id });
+            return errorResponse(
+              vendor.suspendedReason
+                ? `This shop has been suspended: ${vendor.suspendedReason}. Please contact Xsite support.`
+                : "This shop has been suspended. Please contact Xsite support.",
+              403
+            );
+          }
+
+          // A vendor can only have a password after verifying the email by OTP, so
+          // repair a missed verification, then go live if everything is in place
+          if (vendor.status === "setup") {
+            const result = vendor.emailVerifiedAt
+              ? await tryGoLive(vendor._id)
+              : await markVendorEmailVerified(email);
+            if (result.status !== vendor.status || !vendor.emailVerifiedAt) {
+              vendor = ((await VendorModel.findById(vendor._id).lean()) as LoginVendor | null) ?? vendor;
+            }
+          }
+
+          userDetails = {
+            id: vendor._id,
+            email: vendor.email,
+            shopName: vendor.shopName,
+            ownerName: vendor.ownerName,
+            phoneNumber: vendor.phone,
+            userType: loginUser.userType,
+            vendorId: String(vendor._id),
+            status: vendor.status,
+            // What the app's "go live" banner should ask for; null once live
+            goLiveBlocker: vendor.status === "setup" ? goLiveBlocker(vendor) : null,
+          };
+          logger.info("Vendor login successful", { email, vendorId: vendor._id, status: vendor.status });
+          break;
+        }
 
         default:
           logger.error("Unknown user type", { email, userType: loginUser.userType });

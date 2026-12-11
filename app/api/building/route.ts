@@ -10,6 +10,7 @@ import mongoose from "mongoose";
 import { NextRequest } from "next/server";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/validation";
+import { buildingHasLinkedCustomers, LINKED_CUSTOMER_MESSAGE } from "@/lib/services/customerLinks";
 import { logger } from "@/lib/utils/logger";
 import { logActivity, extractUserInfo } from "@/lib/utils/activity-logger";
 import { checkValidClient, authStatus, type Session } from "@/lib/auth";
@@ -402,6 +403,12 @@ export const DELETE = async (req: NextRequest) => {
     if (!isValidObjectId(projectId) || !isValidObjectId(sectionId)) {
       console.error('❌ Invalid ID format');
       return errorResponse("Invalid ID format", 400);
+    }
+
+    // Don't orphan customer logins that own a flat/house here
+    const toDelete = await Building.findById(sectionId).select("ownerInfo floors.units.customerInfo.customerId").lean();
+    if (buildingHasLinkedCustomers(toDelete)) {
+      return errorResponse(LINKED_CUSTOMER_MESSAGE, 409);
     }
 
     // Delete building and update project

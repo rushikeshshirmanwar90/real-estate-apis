@@ -1,4 +1,4 @@
-import { model, models, Schema } from "mongoose";
+import { model, models, Schema, type Model } from "mongoose";
 import { AmenitiesSchema } from "./utils/Amenities";
 import { MaterialSchema } from "./Xsite/materials-activity";
 import { EmbeddedLaborSchema } from "./Xsite/Labor";
@@ -68,7 +68,7 @@ const RowHouseSchema = new Schema(
 );
 
 // Safe model registration to prevent data loss during redeployment
-let RowHouse;
+let RowHouse: Model<any>;
 try {
   if (models.RowHouse) {
     RowHouse = models.RowHouse;

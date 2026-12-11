@@ -4,6 +4,8 @@ import { Projects } from "@/lib/models/Project";
 import { RowHouse } from "@/lib/models/RowHouse";
 import { NextRequest, NextResponse } from "next/server";
 import { checkValidClient, authStatus, type Session } from "@/lib/auth";
+import { isValidObjectId } from "@/lib/utils/validation";
+import { countLinkedHouses, LINKED_CUSTOMER_MESSAGE } from "@/lib/services/customerLinks";
 import { 
   safeRedisGetCache, 
   safeRedisSetCache, 
@@ -173,6 +175,14 @@ export const DELETE = async (req: NextRequest) => {
       return NextResponse.json(
         { error: "Project ID and Section ID are required" },
         { status: 400 }
+      );
+    }
+
+    // Don't orphan customer logins that own a house in this row house
+    if (sectionId && isValidObjectId(sectionId) && (await countLinkedHouses(sectionId)) > 0) {
+      return NextResponse.json(
+        { success: false, error: LINKED_CUSTOMER_MESSAGE, message: LINKED_CUSTOMER_MESSAGE },
+        { status: 409 }
       );
     }
 

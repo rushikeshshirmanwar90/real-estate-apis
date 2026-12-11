@@ -81,7 +81,9 @@ export async function POST(request: NextRequest) {
     
     // Step 2: Look up their Expo push tokens in the database
     const tokenDocs = await PushToken.find({ 
-      userId: { $in: recipientUserIds } 
+      userId: { $in: recipientUserIds },
+      // Skip devices switched off (e.g. the phone now belongs to another login)
+      isActive: { $ne: false },
     }).lean();
     
     console.log(`📱 Found ${tokenDocs.length} push tokens`);

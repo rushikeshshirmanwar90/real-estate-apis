@@ -6,6 +6,8 @@ import connect from "@/lib/db";
 import { LoginUser } from "@/lib/models/Xsite/LoginUsers";
 import { Admin } from "@/lib/models/users/Admin";
 import { Staff } from "@/lib/models/users/Staff";
+import { Customer } from "@/lib/models/users/Customer";
+import { Vendor } from "@/lib/models/Xsite/Vendor";
 import { Client } from "@/lib/models/super-admin/Client";
 import { Projects } from "@/lib/models/Project";
 import { errorResponse } from "@/lib/utils/api-response";
@@ -30,6 +32,20 @@ export interface UserSession {
   role: string | null;
   /** Companies (Client ids) this user may access. Looked up on every request. */
   clientIds: string[];
+  /**
+   * Customers (flat/house buyers) only: their Customer _id and the builder they bought from.
+   * Customers deliberately get no clientIds, so company routes stay closed to them;
+   * they read their own data through /api/customer/me/*.
+   */
+  customerId?: string | null;
+  customerClientId?: string | null;
+  /**
+   * Vendors (shops selling material) only: their Vendor _id and its status.
+   * Like customers, vendors get no clientIds, so every company route refuses them.
+   * null for every other account type.
+   */
+  vendorId: string | null;
+  vendorStatus?: string | null;
 }
 
 export interface SuperAdminSession {
@@ -123,7 +139,15 @@ export const resolveAccount = async (loginUser: {
   _id: unknown;
   email: string;
   userType: string;
-}): Promise<{ userId: string | null; role: string | null; clientIds: string[] }> => {
+}): Promise<{
+  userId: string | null;
+  role: string | null;
+  clientIds: string[];
+  customerId?: string | null;
+  customerClientId?: string | null;
+  vendorId?: string | null;
+  vendorStatus?: string | null;
+}> => {
   const email = loginUser.email;
 
   switch (loginUser.userType) {
@@ -163,8 +187,32 @@ export const resolveAccount = async (loginUser: {
           .filter(Boolean),
       };
     }
+    case "customer": {
+      // Never give customers clientIds: company routes only check the tenant, not the
+      // role, so a customer with the builder's id could read and change its data.
+      const customer = (await Customer.findOne({ email }).select("_id clientId").lean()) as any;
+      return {
+        userId: customer ? String(customer._id) : null,
+        role: null,
+        clientIds: [],
+        customerId: customer ? String(customer._id) : null,
+        customerClientId: customer?.clientId ? String(customer.clientId) : null,
+      };
+    }
+    case "vendor": {
+      // Never give vendors clientIds: they are not part of any builder company,
+      // and company routes only check the tenant, not the role.
+      const vendor = (await Vendor.findOne({ email }).select("_id status").lean()) as { _id: unknown; status?: string } | null;
+      return {
+        userId: vendor ? String(vendor._id) : null,
+        role: "vendor",
+        clientIds: [],
+        vendorId: vendor ? String(vendor._id) : null,
+        vendorStatus: vendor?.status ?? null,
+      };
+    }
     default:
-      // Customers don't access company data through these routes
+      // Unknown account types get no company access
       return { userId: String(loginUser._id), role: null, clientIds: [] };
   }
 };
@@ -248,6 +296,7 @@ export const getSession = async (
     email: loginUser.email,
     userType: loginUser.userType,
     ...account,
+    vendorId: account.vendorId ?? null,
   };
 };
 
@@ -412,6 +461,23 @@ export const staffAccessError = async (
   await connect();
   const inCompany = await Staff.exists({ _id: id, "clients.clientId": { $in: session.clientIds } });
   return inCompany ? null : errorResponse("You don't have access to this staff member", 403);
+};
+
+/**
+ * For vendor routes (/api/vendor/*): only a signed-in vendor whose shop exists and
+ * isn't suspended. Vendors in "setup" pass: they may build their shop before going live.
+ */
+export const vendorOnlyError = (session: Session): NextResponse | null => {
+  if (session.kind !== "user" || session.userType !== "vendor") {
+    return errorResponse("Only vendor accounts can do this", 403);
+  }
+  if (!session.vendorId) {
+    return errorResponse("Shop not found for this account. Please contact support.", 403);
+  }
+  if (session.vendorStatus === "suspended") {
+    return errorResponse("This shop has been suspended. Please contact Xsite support.", 403);
+  }
+  return null;
 };
 
 /** For actions only the super-admin panel may perform. */

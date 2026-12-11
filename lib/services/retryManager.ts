@@ -382,8 +382,11 @@ export class RetryManager {
    * Get retry status for a specific notification
    */
   async getRetryStatus(notificationId: string): Promise<RetryStatus | null> {
+    // A notification rescheduled in a later millisecond has more than one queue
+    // entry; report the most recently scheduled one, not whichever was added first
     const notification = Array.from(this.retryQueue.values())
-      .find(n => n.notificationId === notificationId);
+      .filter(n => n.notificationId === notificationId)
+      .sort((a, b) => (b.lastAttemptTimestamp?.getTime() ?? 0) - (a.lastAttemptTimestamp?.getTime() ?? 0))[0];
 
     if (!notification) {
       return null;

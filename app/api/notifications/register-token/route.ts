@@ -22,9 +22,25 @@ export async function POST(req: NextRequest) {
   try {
     await connect();
     
-    const { userId, clientId, role, token, platform } = await req.json();
-    const denied = clientAccessError(session, clientId) ?? (session.kind === "user" && !isOwnUserId(session, userId) ? errorResponse("You can only manage your own notification settings", 403) : null);
-    if (denied) return denied;
+    const body = await req.json();
+    const { userId, token, platform } = body;
+    let { clientId, role } = body;
+
+    // Customers (flat/house buyers) have no company access, so they can't pass clientAccessError.
+    // Their token is stored under their Customer _id with the builder they bought from; it's only
+    // used for "Update to Customer" pushes (customerlogin.md step 9).
+    const isCustomer = session.kind === "user" && session.userType === "customer";
+    if (isCustomer) {
+      if (!session.customerId || String(userId) !== session.customerId) {
+        return errorResponse("You can only manage your own notification settings", 403);
+      }
+      role = "customer";
+      clientId = session.customerClientId || clientId || session.customerId;
+    } else {
+      const denied = clientAccessError(session, clientId) ?? (session.kind === "user" && !isOwnUserId(session, userId) ? errorResponse("You can only manage your own notification settings", 403) : null);
+      if (denied) return denied;
+      if (role === "customer") return errorResponse("role 'customer' is only for customer logins", 403);
+    }
 
     // Validate required fields
     if (!userId || !clientId || !role || !token) {
@@ -37,7 +53,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Validate role
-    if (!["admin", "staff"].includes(role)) {
+    if (!["admin", "staff", "customer"].includes(role)) {
       return errorResponse("role must be 'admin' or 'staff'", 400);
     }
 
@@ -52,6 +68,10 @@ export async function POST(req: NextRequest) {
     }
 
     console.log(`📱 Registering push token for userId=${userId} role=${role} clientId=${clientId} platform=${platform || 'not specified'}`);
+
+    // One device = the person signed in on it now. If this phone was registered for someone else
+    // (e.g. a staff login before a customer login), stop sending their notifications here.
+    await PushToken.updateMany({ token, userId: { $ne: String(userId) } }, { $set: { isActive: false } });
 
     // Upsert — latest token always wins
     const result = await PushToken.findOneAndUpdate(

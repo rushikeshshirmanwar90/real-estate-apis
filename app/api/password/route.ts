@@ -13,6 +13,7 @@ import { logger } from "@/lib/utils/logger";
 import { withOptionalTransaction } from "@/lib/utils/transaction-helper";
 import { getSession, signUserToken, verifyResetToken } from "@/lib/auth/session";
 import { normalizeEmail } from "@/lib/services/emailOtp";
+import { markVendorEmailVerified } from "@/lib/services/vendorService";
 
 const SALT_ROUNDS = 10;
 
@@ -24,6 +25,8 @@ const ROLE_MODELS: Record<string, Model<any>[]> = {
   users: [Client as Model<any>, Customer as Model<any>],
   staff: [Staff as Model<any>],
   customer: [Customer as Model<any>],
+  // Vendors keep their password only on LoginUser; the Vendor record holds shop details
+  vendor: [],
 };
 
 /**
@@ -114,11 +117,23 @@ export async function POST(req: NextRequest) {
       return errorResponse("User not found", 404);
     }
 
+    // Vendors: reaching here proves they own the email (OTP), which is one of the
+    // two conditions for going live. A failure here must not undo the password.
+    let vendorStatus: string | null = null;
+    if ((updatedLoginUser as { userType?: string }).userType === "vendor") {
+      try {
+        vendorStatus = (await markVendorEmailVerified(email)).status;
+      } catch (error) {
+        logger.error("Could not mark vendor email verified", { email, error: String(error) });
+      }
+    }
+
     const token = signUserToken(updatedLoginUser as any);
     const user = {
       id: (updatedLoginUser as any)._id,
       email: (updatedLoginUser as any).email,
       userType: (updatedLoginUser as any).userType,
+      ...(vendorStatus ? { status: vendorStatus } : {}),
     };
 
     logger.info("Password set", { email, userType: user.userType, via: customerOnly ? "partner" : "otp" });

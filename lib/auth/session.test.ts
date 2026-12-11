@@ -6,6 +6,7 @@ const staffByEmail: Record<string, any> = {};
 const adminByEmail: Record<string, any> = {};
 const clientByEmail: Record<string, any> = {};
 const projectsById: Record<string, any> = {};
+const vendorByEmail: Record<string, any> = {};
 
 const chain = (value: any) => ({
   select: () => chain(value),
@@ -38,6 +39,9 @@ jest.mock("@/lib/models/users/Admin", () => ({
 jest.mock("@/lib/models/super-admin/Client", () => ({
   Client: { findOne: ({ email }: any) => chain(clientByEmail[email] ?? null) },
 }));
+jest.mock("@/lib/models/Xsite/Vendor", () => ({
+  Vendor: { findOne: ({ email }: any) => chain(vendorByEmail[email] ?? null) },
+}));
 jest.mock("@/lib/models/Project", () => ({
   Projects: { findById: (id: string) => chain(projectsById[id] ?? null) },
 }));
@@ -56,6 +60,7 @@ import {
   scopeAccessError,
   staffAccessError,
   superAdminOnlyError,
+  vendorOnlyError,
   verifyResetToken,
 } from "./session";
 
@@ -72,6 +77,8 @@ const STAFF_A = "64b000000000000000000d01";
 const STAFF_B = "64b000000000000000000d02";
 const ADMIN_A = "64b000000000000000000e01";
 const ADMIN_B = "64b000000000000000000e02";
+const VENDOR_LOGIN_ID = "64b000000000000000000003";
+const VENDOR_ID = "64b000000000000000000f01";
 
 const req = (token?: string, url = "http://localhost/api/project") =>
   new Request(url, { headers: token ? { authorization: `Bearer ${token}` } : {} });
@@ -94,6 +101,8 @@ beforeEach(() => {
   adminByEmail["admin@b.com"] = { _id: ADMIN_B, clientId: COMPANY_B };
   projectsById[PROJECT_A] = { _id: PROJECT_A, clientId: COMPANY_A };
   projectsById[PROJECT_B] = { _id: PROJECT_B, clientId: COMPANY_B };
+  loginUsers[VENDOR_LOGIN_ID] = { _id: VENDOR_LOGIN_ID, email: "shop@v.com", userType: "vendor", tokenVersion: 0 };
+  vendorByEmail["shop@v.com"] = { _id: VENDOR_ID, status: "active" };
 });
 
 describe("getSession", () => {
@@ -254,5 +263,64 @@ describe("list and people checks", () => {
     expect(superAdminOnlyError({ kind: "superadmin", email: "x" })).toBeNull();
     expect(superAdminOnlyError(await staffSession())?.status).toBe(403);
     expect(superAdminOnlyError({ kind: "partner" })?.status).toBe(403);
+  });
+});
+
+describe("vendor accounts (Xsite-Vendor-Plan step 4)", () => {
+  const vendorSession = async () => getSession(req(signUserToken(loginUsers[VENDOR_LOGIN_ID])));
+
+  it("resolves a vendor token to the shop, with no company access", async () => {
+    expect(await vendorSession()).toMatchObject({
+      kind: "user",
+      userType: "vendor",
+      role: "vendor",
+      userId: VENDOR_ID,
+      vendorId: VENDOR_ID,
+      vendorStatus: "active",
+      clientIds: [],
+    });
+  });
+
+  it("gives every other account type vendorId null", async () => {
+    const staff = await getSession(req(signUserToken(loginUsers[STAFF_LOGIN_ID])));
+    const admin = await getSession(req(signUserToken(loginUsers[ADMIN_LOGIN_ID])));
+    expect(staff).toMatchObject({ vendorId: null });
+    expect(admin).toMatchObject({ vendorId: null });
+  });
+
+  it("is refused by every company and project check builder routes use", async () => {
+    const session = await vendorSession();
+    expect(clientAccessError(session, COMPANY_A)?.status).toBe(403);
+    expect(clientAccessError(session, COMPANY_B)?.status).toBe(403);
+    expect(clientAccessError(session, null)?.status).toBe(400);
+    expect((await projectAccessError(session, PROJECT_A))?.status).toBe(403);
+    expect((await docAccessError(session, { clientId: COMPANY_A }))?.status).toBe(403);
+    expect((await docAccessError(session, { projectId: PROJECT_A }))?.status).toBe(403);
+    expect((await scopeAccessError(session, {}))?.status).toBe(400);
+    expect((await scopeAccessError(session, { clientId: COMPANY_A }))?.status).toBe(403);
+    expect((await staffAccessError(session, STAFF_A))?.status).toBe(403);
+    expect(await filterRecipientIds(session, [STAFF_A, ADMIN_A, COMPANY_A])).toEqual([]);
+    expect(isOwnUserId(session, COMPANY_A)).toBe(false);
+    expect(superAdminOnlyError(session)?.status).toBe(403);
+  });
+
+  it("vendorOnlyError lets in live and setup vendors only", async () => {
+    expect(vendorOnlyError(await vendorSession())).toBeNull();
+
+    vendorByEmail["shop@v.com"].status = "setup"; // building the shop before going live
+    expect(vendorOnlyError(await vendorSession())).toBeNull();
+
+    vendorByEmail["shop@v.com"].status = "suspended";
+    expect(vendorOnlyError(await vendorSession())?.status).toBe(403);
+
+    delete vendorByEmail["shop@v.com"]; // login with no shop record
+    expect(vendorOnlyError(await vendorSession())?.status).toBe(403);
+  });
+
+  it("vendorOnlyError refuses everyone who isn't a vendor", async () => {
+    expect(vendorOnlyError(await getSession(req(signUserToken(loginUsers[STAFF_LOGIN_ID]))))?.status).toBe(403);
+    expect(vendorOnlyError(await getSession(req(signUserToken(loginUsers[ADMIN_LOGIN_ID]))))?.status).toBe(403);
+    expect(vendorOnlyError({ kind: "superadmin", email: "x" })?.status).toBe(403);
+    expect(vendorOnlyError({ kind: "partner" })?.status).toBe(403);
   });
 });

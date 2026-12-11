@@ -1,4 +1,4 @@
-import { Schema, model, models } from "mongoose";
+import { Schema, model, models, type Model } from "mongoose";
 
 const CustomerSchema = new Schema(
   {
@@ -70,6 +70,34 @@ const CustomerSchema = new Schema(
       },
     ],
 
+    // Row-house houses this customer owns (each house is a Building with rowHouseId)
+    myHouses: [
+      {
+        rowHouseId: {
+          type: Schema.Types.ObjectId,
+          ref: "RowHouse",
+          required: true,
+        },
+        buildingId: {
+          type: Schema.Types.ObjectId,
+          ref: "Building",
+          required: true,
+        },
+        houseName: {
+          type: String,
+          required: true,
+        },
+        assignedAt: {
+          type: Date,
+          default: Date.now,
+        },
+        bookingId: {
+          type: Schema.Types.ObjectId,
+          ref: "Booking",
+        },
+      },
+    ],
+
     // Booking References
     bookings: [
       {
@@ -89,7 +117,7 @@ const CustomerSchema = new Schema(
 );
 
 // Safe model registration to prevent data loss during redeployment
-let Customer;
+let Customer: Model<any>;
 try {
   if (models.Customers) {
     Customer = models.Customers;

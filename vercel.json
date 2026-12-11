@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/payment-commitment-check",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/vendor-live-digest",
+      "schedule": "35 18 * * *"
     }
   ]
 }

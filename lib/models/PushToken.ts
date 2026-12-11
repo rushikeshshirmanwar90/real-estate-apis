@@ -3,7 +3,7 @@ import mongoose, { Schema, Document } from "mongoose";
 export interface IPushToken extends Document {
   userId: string;
   clientId?: string; // Optional - will be populated from user data
-  userType: "admin" | "staff" | "client";
+  userType: "admin" | "staff" | "client" | "customer";
   token: string;
   platform: "ios" | "android" | "web";
   deviceId?: string;
@@ -21,7 +21,7 @@ const PushTokenSchema = new Schema<IPushToken>(
     clientId: { type: String, required: false }, // Optional - populated from user lookup
     userType: { 
       type: String, 
-      enum: ["admin", "staff", "client"], 
+      enum: ["admin", "staff", "client", "customer"], 
       required: true 
     },
     token: { type: String, required: true },

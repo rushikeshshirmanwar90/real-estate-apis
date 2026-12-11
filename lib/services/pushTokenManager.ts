@@ -157,14 +157,9 @@ export class PushTokenManager {
           tokenType: 'ExpoPushToken',
           isLegacy: false,
         };
-      } else if (this.TOKEN_PATTERNS.FCM_ANDROID.test(token)) {
-        result.format = 'FCM';
-        result.isValid = true;
-        result.metadata = {
-          ...result.metadata,
-          tokenType: 'FCM',
-          platform: 'android',
-        };
+      // Check the longer web pattern first: every 152+ character token also
+      // matches the 140+ Android pattern, so web was never detected before.
+      // (Only a label; nothing routes on this platform guess.)
       } else if (this.TOKEN_PATTERNS.FCM_WEB.test(token)) {
         result.format = 'FCM';
         result.isValid = true;
@@ -172,6 +167,14 @@ export class PushTokenManager {
           ...result.metadata,
           tokenType: 'FCM',
           platform: 'web',
+        };
+      } else if (this.TOKEN_PATTERNS.FCM_ANDROID.test(token)) {
+        result.format = 'FCM';
+        result.isValid = true;
+        result.metadata = {
+          ...result.metadata,
+          tokenType: 'FCM',
+          platform: 'android',
         };
       } else if (this.TOKEN_PATTERNS.APNS_DEVICE.test(token)) {
         result.format = 'APNS';
@@ -630,26 +633,27 @@ export class PushTokenManager {
    * Calculate validation score based on token health metrics
    */
   private static calculateValidationScore(tokenDoc: any, validation: TokenValidationResult): number {
-    let score = 0;
+    // A token that fails validation can't deliver, whatever its age or usage
+    if (!validation.isValid) {
+      return 0;
+    }
 
     // Base score from validation
-    if (validation.isValid) {
-      score += 40;
-    }
+    let score = 40;
 
     // Age factor (newer tokens score higher)
     const ageInDays = (Date.now() - new Date(tokenDoc.createdAt).getTime()) / (1000 * 60 * 60 * 24);
     if (ageInDays < 7) score += 20;
     else if (ageInDays < 30) score += 15;
     else if (ageInDays < 90) score += 10;
-    else score += 5;
+    // 90+ days old adds nothing
 
     // Usage factor (recently used tokens score higher)
     const lastUsedDays = (Date.now() - new Date(tokenDoc.lastUsed).getTime()) / (1000 * 60 * 60 * 24);
     if (lastUsedDays < 1) score += 20;
     else if (lastUsedDays < 7) score += 15;
     else if (lastUsedDays < 30) score += 10;
-    else score += 5;
+    // Unused for 30+ days adds nothing, so stale tokens fall below the healthy mark (50)
 
     // Format factor (modern formats score higher)
     if (validation.metadata?.isLegacy === false) {
