@@ -55,8 +55,9 @@ const query = (rows: any[]) => {
   return q;
 };
 
-export const installVendorMemory = (VendorProduct: any, StockMovement: any) => {
+export const installVendorMemory = (VendorProduct: any, StockMovement: any, CatalogueItem?: any) => {
   const products = new Map<string, any>();
+  const catalogueItems = new Map<string, any>();
   const movements: any[] = [];
   /** Set to make the next StockMovement write fail (tests the rollback) */
   const failures = { nextMovement: false };
@@ -82,15 +83,20 @@ export const installVendorMemory = (VendorProduct: any, StockMovement: any) => {
   jest.spyOn(VendorProduct, "findOne").mockImplementation(((f: any) => one(all().find((p) => matches(p, f)) ?? null)) as any);
   jest.spyOn(VendorProduct, "countDocuments").mockImplementation((async (f: any) => all().filter((p) => matches(p, f)).length) as any);
   jest.spyOn(VendorProduct, "exists").mockImplementation((async (f: any) => (all().some((p) => matches(p, f)) ? { _id: "x" } : null)) as any);
+  // $match then $group with { $sum: 1 } counts, grouped by one field or several
   jest.spyOn(VendorProduct, "aggregate").mockImplementation((async (pipeline: any[]) => {
-    const m = pipeline[0].$match;
+    const match = pipeline.find((st) => st.$match)?.$match ?? {};
+    const group = pipeline.find((st) => st.$group)?.$group;
+    const rows = all().filter((p) => matches(p, match));
+    const keyOf = (p: any) =>
+      typeof group._id === "string" ? get(p, group._id.slice(1)) : Object.fromEntries(Object.entries(group._id).map(([k, v]) => [k, get(p, String(v).slice(1))]));
+    const countField = Object.keys(group).find((k) => k !== "_id")!;
     const groups = new Map<string, any>();
-    for (const p of all()) {
-      if (!same(p.vendorId, m.vendorId) || p.isActive !== m.isActive) continue;
-      const key = `${p.category}|${p.status}`;
-      const g = groups.get(key) ?? { _id: { category: p.category, status: p.status }, n: 0 };
-      g.n++;
-      groups.set(key, g);
+    for (const p of rows) {
+      const id = keyOf(p);
+      const g = groups.get(JSON.stringify(id)) ?? { _id: id, [countField]: 0 };
+      g[countField]++;
+      groups.set(JSON.stringify(id), g);
     }
     return [...groups.values()];
   }) as any);
@@ -109,7 +115,10 @@ export const installVendorMemory = (VendorProduct: any, StockMovement: any) => {
   }) as any);
   jest.spyOn(VendorProduct, "updateMany").mockImplementation((async (f: any, u: any) => {
     const hits = all().filter((x) => matches(x, f));
-    hits.forEach((p) => Object.assign(p, u.$set));
+    hits.forEach((p) => {
+      Object.assign(p, u.$set);
+      for (const k of Object.keys(u.$unset ?? {})) delete p[k];
+    });
     return { modifiedCount: hits.length };
   }) as any);
   jest.spyOn(VendorProduct, "findOneAndUpdate").mockImplementation(((f: any, u: any) => {
@@ -142,10 +151,43 @@ export const installVendorMemory = (VendorProduct: any, StockMovement: any) => {
   jest.spyOn(StockMovement, "find").mockImplementation(((f: any) => query(movements.filter((m) => matches(m, f)))) as any);
   jest.spyOn(StockMovement, "countDocuments").mockImplementation((async (f: any) => movements.filter((m) => matches(m, f)).length) as any);
 
+  if (CatalogueItem) {
+    // Shop-added catalogue products, unique by masterSku and normalizedKey like the real indexes
+    const items = () => [...catalogueItems.values()];
+    const storeItem = async (doc: any) => {
+      await doc.validate();
+      const obj = doc.toObject();
+      const clash = items().find(
+        (i) => !same(i._id, obj._id) && (i.masterSku === obj.masterSku || i.normalizedKey === obj.normalizedKey)
+      );
+      if (clash) throw Object.assign(new Error("E11000 duplicate key"), { code: 11000 });
+      catalogueItems.set(String(obj._id), { ...obj, createdAt: obj.createdAt ?? new Date(), updatedAt: new Date() });
+    };
+    const oneItem = (row: any) => ({
+      select: () => oneItem(row),
+      lean: async () => (row ? plain(row) : null),
+      then: (res: any, rej: any) => Promise.resolve(row ? CatalogueItem.hydrate(plain(row)) : null).then(res, rej),
+    });
+    jest.spyOn(CatalogueItem, "find").mockImplementation(((f: any) => query(items().filter((i) => matches(i, f)))) as any);
+    jest.spyOn(CatalogueItem, "findOne").mockImplementation(((f: any) => oneItem(items().find((i) => matches(i, f)) ?? null)) as any);
+    jest.spyOn(CatalogueItem, "countDocuments").mockImplementation((async (f: any) => items().filter((i) => matches(i, f)).length) as any);
+    jest.spyOn(CatalogueItem, "exists").mockImplementation((async (f: any) => (items().some((i) => matches(i, f)) ? { _id: "x" } : null)) as any);
+    jest.spyOn(CatalogueItem, "create").mockImplementation((async (data: any) => {
+      const doc = new CatalogueItem(data);
+      await storeItem(doc);
+      return doc;
+    }) as any);
+    jest.spyOn(CatalogueItem.prototype, "save").mockImplementation(async function (this: any) {
+      await storeItem(this);
+      return this;
+    });
+  }
+
   const reset = () => {
     products.clear();
+    catalogueItems.clear();
     movements.length = 0;
     failures.nextMovement = false;
   };
-  return { products, movements, failures, reset };
+  return { products, movements, catalogueItems, failures, reset };
 };

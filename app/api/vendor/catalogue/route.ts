@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import connect from "@/lib/db";
 import { requireVendor } from "@/lib/auth/vendor";
 import { VendorProduct } from "@/lib/models/Xsite/VendorProduct";
-import { getCatalogue, searchCatalogue } from "@/lib/services/materialsCatalogue";
+import { searchFullCatalogue } from "@/lib/services/catalogue";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { logger } from "@/lib/utils/logger";
 
@@ -12,8 +12,9 @@ import { logger } from "@/lib/utils/logger";
  * "Add from catalogue" screen: browse by category and subcategory or search
  * ("12 mm tmt", "saria", "opc 53"). Common items come first.
  *
- * Each item says whether this shop already has it (`added`), and `categories`
- * gives the category → subcategory tree with counts for the browse screen.
+ * Each item says whether this shop already has it (`added`) and where it comes
+ * from (`source`: "xsite" list or "shops", added by a shop); `categories` gives
+ * the category → subcategory tree with counts for the browse screen.
  */
 export async function GET(req: NextRequest) {
   const session = await requireVendor(req);
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const { searchParams } = new URL(req.url);
-    const result = searchCatalogue({
+    const result = await searchFullCatalogue({
       category: searchParams.get("category"),
       subcategory: searchParams.get("subcategory"),
       q: searchParams.get("q")?.slice(0, 100),
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
         total: result.total,
         page: result.page,
         limit: result.limit,
-        categories: getCatalogue().tree,
+        categories: result.tree,
       },
       "Catalogue"
     );

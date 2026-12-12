@@ -4,7 +4,7 @@ import connect from "@/lib/db";
 import { requireVendor, type VendorSession } from "@/lib/auth/vendor";
 import { StockMovement } from "@/lib/models/Xsite/StockMovement";
 import { VendorProduct } from "@/lib/models/Xsite/VendorProduct";
-import { getMasterItem } from "@/lib/services/materialsCatalogue";
+import { findCatalogueItem, linkCustomProduct, type CatalogueSource } from "@/lib/services/catalogue";
 import { fieldErrorResponse } from "@/lib/services/vendorInput";
 import { newCustomProduct, newFromCatalogue, toProductRow, type NewProduct, type ProductSource } from "@/lib/services/vendorProducts";
 import { VENDOR_CATEGORIES } from "@/lib/services/vendorService";
@@ -23,8 +23,12 @@ import { withOptionalTransaction } from "@/lib/utils/transaction-helper";
  *
  * POST /api/vendor/products
  *      From the catalogue: { masterSku, price?, reorderLevel?, openingStock? }
- *      Custom:             { name, category, unit, subcategory?, brand?, grade?, size?,
+ *      Not in the list:    { name, category, unit, subcategory?, brand?, grade?, size?,
  *                            price?, reorderLevel?, hsn?, openingStock? }
+ *                          matched to an existing catalogue product (same words in any
+ *                          order, same category and unit) or added to the catalogue for
+ *                          every shop (decision 12 Dec 2026). `catalogue` in the reply
+ *                          says which.
  *      price is { amount (whole paise), gstRate, inclGst }. New products start at zero
  *      stock unless openingStock is given, which is recorded as an "inward" movement.
  *      Adding a catalogue product the shop removed earlier brings it back.
@@ -145,20 +149,40 @@ export async function POST(req: NextRequest) {
   try {
     await connect();
     let parsed;
+    // Where the product sits in the catalogue (reported back to the app)
+    let catalogue: { masterSku: string; source: CatalogueSource; addedToCatalogue: boolean };
     if (body.masterSku !== undefined) {
-      const item = getMasterItem(body.masterSku);
+      const item = await findCatalogueItem(body.masterSku);
       if (!item) return fieldErrorResponse("masterSku", "That product isn't in the Xsite catalogue", 404);
       parsed = newFromCatalogue(item, body);
+      catalogue = { masterSku: item.masterSku, source: item.source, addedToCatalogue: false };
     } else {
-      parsed = newCustomProduct(body);
+      // Not picked from the catalogue: match it to a catalogue product (same words in
+      // any order, same category and unit), or add it to the catalogue for every shop
+      const custom = newCustomProduct(body);
+      if (!custom.ok) return fieldErrorResponse(custom.field, custom.message);
+      const link = await linkCustomProduct(custom.value, { vendorId: session.vendorId, loginUserId: session.loginUserId });
+      parsed = newFromCatalogue(link.item, {
+        // The shop's price, GST, low-stock level and opening stock; the identity is the
+        // catalogue's (and its default GST rate when the shop didn't send one)
+        ...(body.price !== undefined ? { price: body.price } : {}),
+        ...(body.reorderLevel !== undefined ? { reorderLevel: body.reorderLevel } : {}),
+        ...(body.openingStock !== undefined ? { openingStock: body.openingStock } : {}),
+      });
+      catalogue = { masterSku: link.item.masterSku, source: link.item.source, addedToCatalogue: link.created };
     }
     if (!parsed.ok) return fieldErrorResponse(parsed.field, parsed.message);
     const { openingStock, ...product } = parsed.value as NewProduct;
+    const typedByShop = body.masterSku === undefined;
 
-    if (product.masterSku) {
+    {
       const existing = await VendorProduct.findOne({ vendorId: session.vendorId, masterSku: product.masterSku });
       if (existing?.isActive) {
-        return fieldErrorResponse("masterSku", `${product.name} is already in your products`, 409);
+        return fieldErrorResponse(
+          typedByShop ? "name" : "masterSku",
+          typedByShop ? `You already have this product: ${product.name}` : `${product.name} is already in your products`,
+          409
+        );
       }
       if (existing) {
         // Removed earlier: bring it back with its stock history, plus anything sent now
@@ -186,18 +210,8 @@ export async function POST(req: NextRequest) {
           return existing.toObject() as unknown as ProductSource;
         });
         logger.info("Vendor product restored", { vendorId: session.vendorId, productId: String(restored._id) });
-        return successResponse({ product: toProductRow(restored), restored: true }, `${restored.name} is back in your products`);
+        return successResponse({ product: toProductRow(restored), restored: true, catalogue }, `${restored.name} is back in your products`);
       }
-    } else {
-      const duplicate = await VendorProduct.exists({
-        vendorId: session.vendorId,
-        isActive: true,
-        masterSku: { $exists: false },
-        name: { $regex: `^${escapeRegex(product.name)}$`, $options: "i" },
-        unit: product.unit,
-        ...(product.size ? { size: product.size } : {}),
-      });
-      if (duplicate) return fieldErrorResponse("name", "You already have a product with this name and unit", 409);
     }
 
     const created = await withOptionalTransaction(async (db) => {
@@ -212,7 +226,12 @@ export async function POST(req: NextRequest) {
       masterSku: product.masterSku ?? null,
       openingStock,
     });
-    return successResponse({ product: toProductRow(created.toObject()), restored: false }, `${created.name} added`, 201);
+    const message = catalogue.addedToCatalogue
+      ? `${created.name} added. It's now in the Xsite catalogue for other shops too.`
+      : typedByShop
+        ? `${created.name} added (matched to the catalogue product)`
+        : `${created.name} added`;
+    return successResponse({ product: toProductRow(created.toObject()), restored: false, catalogue }, message, 201);
   } catch (caught: unknown) {
     const error = (caught ?? {}) as { code?: number; name?: string; errors?: Record<string, { message?: string }> };
     if (error.code === 11000) return fieldErrorResponse("masterSku", "This product is already in your products", 409);

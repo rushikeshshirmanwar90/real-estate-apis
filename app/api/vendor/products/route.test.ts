@@ -42,6 +42,8 @@ jest.mock("@/lib/models/users/Staff", () => ({
 }));
 
 import { VendorProduct } from "@/lib/models/Xsite/VendorProduct";
+import { CatalogueItem } from "@/lib/models/Xsite/CatalogueItem";
+import { resetCatalogueCacheForTests } from "@/lib/services/catalogue";
 import { StockMovement } from "@/lib/models/Xsite/StockMovement";
 import { signUserToken } from "@/lib/auth/session";
 import { GET as listProducts, POST as createProduct } from "./route";
@@ -57,7 +59,7 @@ let products: Map<string, any>;
 let movements: any[];
 
 beforeAll(() => {
-  memory = installVendorMemory(VendorProduct, StockMovement);
+  memory = installVendorMemory(VendorProduct, StockMovement, CatalogueItem);
   products = memory.products;
   movements = memory.movements;
 });
@@ -65,6 +67,7 @@ beforeAll(() => {
 beforeEach(() => {
   process.env.JWT_SECRET = "test-jwt-secret";
   memory.reset();
+  resetCatalogueCacheForTests();
 });
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -145,12 +148,33 @@ describe("POST /api/vendor/products", () => {
     expect(movements).toHaveLength(1);
   });
 
-  it("adds a custom product and refuses a duplicate name", async () => {
-    const body = { name: "Local Red Bricks", category: "Bricks & Blocks", unit: "pieces", price: { amount: 800, gstRate: 12 } };
+  it("adds a product that isn't in the catalogue to the catalogue for every shop (decision 12 Dec 2026)", async () => {
+    const body = { name: "Local Red Bricks", category: "Bricks & Blocks", subcategory: "clay bricks", unit: "pieces", price: { amount: 800, gstRate: 12 } };
     const { status, body: res } = await call(createProduct, { body });
     expect(status).toBe(201);
-    expect(res.data.product).toMatchObject({ fromCatalogue: false, masterSku: null, name: "Local Red Bricks" });
-    expect((await call(createProduct, { body: { ...body, name: "local red bricks" } })).body).toMatchObject({ field: "name" });
+    expect(res.message).toMatch(/now in the Xsite catalogue for other shops too/);
+    expect(res.data.catalogue).toMatchObject({ source: "shops", addedToCatalogue: true });
+    expect(res.data.product).toMatchObject({ fromCatalogue: true, name: "Local Red Bricks", subcategory: "Clay bricks", price: { amount: 800, gstRate: 12 } });
+    expect(memory.catalogueItems.size).toBe(1);
+
+    // Same shop, typed differently: it already has it
+    expect((await call(createProduct, { body: { ...body, name: "red bricks local" } })).body).toMatchObject({ field: "name" });
+
+    // Another shop finds it in "Add from catalogue" and can add it
+    const browse = await call(browseCatalogue, { login: VENDOR_B_LOGIN, url: "http://localhost/api/vendor/catalogue?q=local%20red%20bricks" });
+    const item = browse.body.data.items.find((i: any) => i.name === "Local Red Bricks");
+    expect(item).toMatchObject({ source: "shops", added: false });
+    const added = await call(createProduct, { login: VENDOR_B_LOGIN, body: { masterSku: item.masterSku } });
+    expect(added.status).toBe(201);
+    expect(memory.catalogueItems.size).toBe(1);
+  });
+
+  it("matches a typed product to the Xsite catalogue, keeping the catalogue's details and GST", async () => {
+    const { body } = await call(createProduct, { body: { name: "river sand", category: "Aggregates", unit: "brass" } });
+    expect(body.data.catalogue).toEqual({ masterSku: "AGG-RIVER-SAND", source: "xsite", addedToCatalogue: false });
+    expect(body.data.product).toMatchObject({ name: "River Sand", price: { gstRate: 5 } });
+    expect(body.message).toMatch(/matched to the catalogue product/);
+    expect(memory.catalogueItems.size).toBe(0);
   });
 
   it("explains what is wrong", async () => {

@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import connect from "@/lib/db";
 import { requireVendor } from "@/lib/auth/vendor";
 import { VendorProduct } from "@/lib/models/Xsite/VendorProduct";
-import { getMasterItem } from "@/lib/services/materialsCatalogue";
+import { findCatalogueItem, type CatalogueEntry } from "@/lib/services/catalogue";
 import { newFromCatalogue } from "@/lib/services/vendorProducts";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { logger } from "@/lib/utils/logger";
@@ -31,10 +31,17 @@ export async function POST(req: NextRequest) {
   if (raw.length > MAX_PER_REQUEST) return errorResponse(`Add up to ${MAX_PER_REQUEST} products at a time`, 400);
 
   const skus = Array.from(new Set(raw.filter((s): s is string => typeof s === "string").map((s) => s.trim().toUpperCase())));
-  const unknown = skus.filter((s) => !getMasterItem(s));
-  const known = skus.filter((s) => getMasterItem(s));
 
   try {
+    // The Xsite list plus products added by shops
+    const found = new Map<string, CatalogueEntry>();
+    for (const s of skus) {
+      const item = await findCatalogueItem(s);
+      if (item) found.set(s, item);
+    }
+    const unknown = skus.filter((s) => !found.has(s));
+    const known = skus.filter((s) => found.has(s));
+
     await connect();
     const existing = (await VendorProduct.find({ vendorId: session.vendorId, masterSku: { $in: known } })
       .select("masterSku isActive")
@@ -55,7 +62,7 @@ export async function POST(req: NextRequest) {
     const docs = known
       .filter((s) => !have.has(s))
       .map((s) => {
-        const parsed = newFromCatalogue(getMasterItem(s)!);
+        const parsed = newFromCatalogue(found.get(s)!);
         if (!parsed.ok) throw new Error(`Catalogue item ${s} is invalid: ${parsed.message}`);
         // Catalogue products start at zero stock with no price yet
         const product: Record<string, unknown> = { ...parsed.value, vendorId: session.vendorId };
