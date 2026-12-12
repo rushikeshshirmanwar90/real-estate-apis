@@ -9,6 +9,7 @@ import { fieldErrorResponse } from "@/lib/services/vendorInput";
 import { newCustomProduct, newFromCatalogue, toProductRow, type NewProduct, type ProductSource } from "@/lib/services/vendorProducts";
 import { VENDOR_CATEGORIES } from "@/lib/services/vendorService";
 import { STOCK_STATUSES } from "@/lib/services/vendorStock";
+import { applyStockChange } from "@/lib/services/vendorStockService";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { logger } from "@/lib/utils/logger";
 import { withOptionalTransaction } from "@/lib/utils/transaction-helper";
@@ -161,17 +162,31 @@ export async function POST(req: NextRequest) {
       }
       if (existing) {
         // Removed earlier: bring it back with its stock history, plus anything sent now
+        // (stock goes through the stock service, so it can't overwrite a change made at the same moment)
         const restored = await withOptionalTransaction(async (db) => {
           existing.isActive = true;
           if (body.price !== undefined) existing.set("price", product.price);
           if (body.reorderLevel !== undefined) existing.reorderLevel = product.reorderLevel;
-          existing.qtyOnHand = existing.qtyOnHand + openingStock;
           await existing.save(db ? { session: db } : {});
-          await recordOpeningStock(session, existing._id, openingStock, existing.qtyOnHand, existing.qtyReserved, db);
-          return existing;
+          if (openingStock > 0) {
+            const stock = await applyStockChange(
+              {
+                vendorId: session.vendorId,
+                productId: String(existing._id),
+                type: "inward",
+                qty: openingStock,
+                note: "Opening stock",
+                byUserId: session.loginUserId,
+              },
+              db
+            );
+            if (!stock.ok) throw new Error(stock.message);
+            return stock.product;
+          }
+          return existing.toObject() as unknown as ProductSource;
         });
         logger.info("Vendor product restored", { vendorId: session.vendorId, productId: String(restored._id) });
-        return successResponse({ product: toProductRow(restored.toObject()), restored: true }, `${restored.name} is back in your products`);
+        return successResponse({ product: toProductRow(restored), restored: true }, `${restored.name} is back in your products`);
       }
     } else {
       const duplicate = await VendorProduct.exists({

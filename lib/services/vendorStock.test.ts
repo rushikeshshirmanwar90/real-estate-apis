@@ -79,3 +79,45 @@ describe("applyMovement", () => {
     expect(applyMovement({ qtyOnHand: 5, qtyReserved: 0 }, movementChanges("adjust", 6, "down")).ok).toBe(false);
   });
 });
+
+// The database update (stockGuard + stockUpdatePipeline) must decide exactly like
+// the plain rules (applyMovement + computeStatus), for any stock and any change.
+import fc from "fast-check";
+import { applyPipeline, evalExpr } from "@/test-utils/mongoExpr";
+import { stockGuard, stockUpdatePipeline, type MovementType } from "./vendorStock";
+
+describe("atomic stock update matches the stock rules", () => {
+  const qty = fc.integer({ min: 0, max: 5000 }).map((n) => n / 4); // quarters: 0, 0.25, 0.5 ...
+
+  it("allows, refuses and recomputes status exactly like applyMovement/computeStatus", () => {
+    fc.assert(
+      fc.property(
+        qty,
+        qty,
+        qty,
+        fc.constantFrom<MovementType>("inward", "adjust", "reserve", "release", "dispatch", "return"),
+        fc.integer({ min: 1, max: 4000 }).map((n) => n / 4),
+        fc.constantFrom<"up" | "down">("up", "down"),
+        (a, b, reorderLevel, type, moveQty, direction) => {
+          const qtyOnHand = Math.max(a, b);
+          const qtyReserved = Math.min(a, b); // a valid starting point
+          const doc = { qtyOnHand, qtyReserved, reorderLevel, status: computeStatus({ qtyOnHand, qtyReserved, reorderLevel }) };
+          const change = movementChanges(type, moveQty, direction);
+
+          const expected = applyMovement({ qtyOnHand, qtyReserved }, change);
+          const allowed = evalExpr(doc, stockGuard(change).$expr);
+          expect(allowed).toBe(expected.ok);
+
+          if (expected.ok) {
+            const after = applyPipeline<Record<string, unknown>>(doc, stockUpdatePipeline(change));
+            expect(after.qtyOnHand).toBe(expected.qtyOnHand);
+            expect(after.qtyReserved).toBe(expected.qtyReserved);
+            expect(after.status).toBe(computeStatus({ ...expected, reorderLevel }));
+            expect(after.updatedAt).toBeInstanceOf(Date);
+          }
+        }
+      ),
+      { numRuns: 2000 }
+    );
+  });
+});

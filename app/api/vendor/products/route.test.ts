@@ -2,7 +2,6 @@
 // validation (status is computed by the schema); storage is an in-memory map.
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- in-memory Mongo mocks */
-import { Types } from "mongoose";
 
 const VENDOR_A_LOGIN = "64b000000000000000000a03";
 const VENDOR_B_LOGIN = "64b000000000000000000b03";
@@ -50,133 +49,22 @@ import { POST as addFromCatalogue } from "./from-catalogue/route";
 import { DELETE as deleteProduct, GET as getProduct, PATCH as patchProduct } from "./[id]/route";
 import { DELETE as deleteImage, POST as addImage } from "./[id]/images/route";
 import { GET as browseCatalogue } from "../catalogue/route";
+import { installVendorMemory } from "@/test-utils/vendorMemory";
 
-// ── In-memory collections ───────────────────────────────────────────────────
-const products = new Map<string, any>();
-const movements: any[] = [];
-
-const plain = (v: any) => JSON.parse(JSON.stringify(v));
-const get = (obj: any, path: string) => path.split(".").reduce((o, k) => (o == null ? undefined : o[k]), obj);
-const same = (a: any, b: any) => String(a) === String(b);
-
-const matches = (doc: any, filter: any): boolean =>
-  Object.entries(filter).every(([key, cond]: [string, any]) => {
-    if (key === "$or") return cond.some((f: any) => matches(doc, f));
-    if (key === "$and") return cond.every((f: any) => matches(doc, f));
-    // "images.url" matches any element of the array
-    if (key === "images.url") return (doc.images ?? []).some((i: any) => i.url === cond);
-    const value = get(doc, key);
-    if (cond && typeof cond === "object" && !(cond instanceof Types.ObjectId)) {
-      if ("$in" in cond) return cond.$in.some((c: any) => same(c, value));
-      if ("$exists" in cond) return (value !== undefined) === cond.$exists;
-      if ("$lte" in cond) return (value ?? 0) <= cond.$lte;
-      if ("$ne" in cond) return !same(value, cond.$ne);
-      if ("$regex" in cond) {
-        const rx = new RegExp(cond.$regex, cond.$options);
-        return Array.isArray(value) ? value.some((v) => rx.test(v)) : typeof value === "string" && rx.test(value);
-      }
-    }
-    return same(value, cond);
-  });
-
-const query = (rows: any[]) => {
-  let result = rows;
-  const q: any = {
-    select: () => q,
-    sort: (s: Record<string, number>) => {
-      result = [...result].sort((a, b) => {
-        for (const [k, dir] of Object.entries(s)) {
-          const c = String(a[k] ?? "").localeCompare(String(b[k] ?? ""));
-          if (c) return c * dir;
-        }
-        return 0;
-      });
-      return q;
-    },
-    skip: (n: number) => ((result = result.slice(n)), q),
-    limit: (n: number) => ((result = result.slice(0, n)), q),
-    lean: async () => plain(result),
-  };
-  return q;
-};
-const one = (row: any) => ({
-  select: () => one(row),
-  lean: async () => (row ? plain(row) : null),
-  then: (res: any, rej: any) => Promise.resolve(row ? VendorProduct.hydrate(plain(row)) : null).then(res, rej),
-});
-
-const store = async (doc: any) => {
-  await doc.validate();
-  const obj = doc.toObject();
-  const clash = [...products.values()].find(
-    (p) => p.masterSku && p.masterSku === obj.masterSku && same(p.vendorId, obj.vendorId) && !same(p._id, obj._id)
-  );
-  if (clash) throw Object.assign(new Error("E11000 duplicate key"), { code: 11000 });
-  products.set(String(obj._id), obj);
-};
+// ── In-memory collections (shared helper) ──────────────────────────────────
+let memory: ReturnType<typeof installVendorMemory>;
+let products: Map<string, any>;
+let movements: any[];
 
 beforeAll(() => {
-  jest.spyOn(VendorProduct, "find").mockImplementation(((f: any) => query([...products.values()].filter((p) => matches(p, f)))) as any);
-  jest.spyOn(VendorProduct, "findOne").mockImplementation(((f: any) => one([...products.values()].find((p) => matches(p, f)) ?? null)) as any);
-  jest.spyOn(VendorProduct, "countDocuments").mockImplementation((async (f: any) => [...products.values()].filter((p) => matches(p, f)).length) as any);
-  jest.spyOn(VendorProduct, "exists").mockImplementation((async (f: any) => ([...products.values()].some((p) => matches(p, f)) ? { _id: "x" } : null)) as any);
-  jest.spyOn(VendorProduct, "aggregate").mockImplementation((async (pipeline: any[]) => {
-    const m = pipeline[0].$match;
-    const groups = new Map<string, any>();
-    for (const p of products.values()) {
-      if (!same(p.vendorId, m.vendorId) || p.isActive !== m.isActive) continue;
-      const key = `${p.category}|${p.status}`;
-      const g = groups.get(key) ?? { _id: { category: p.category, status: p.status }, n: 0 };
-      g.n++;
-      groups.set(key, g);
-    }
-    return [...groups.values()];
-  }) as any);
-  jest.spyOn(VendorProduct, "create").mockImplementation((async (docs: any[]) => {
-    const created = docs.map((d) => new VendorProduct(d));
-    for (const d of created) await store(d);
-    return created;
-  }) as any);
-  jest.spyOn(VendorProduct, "insertMany").mockImplementation((async (docs: any[]) => {
-    const created = docs.map((d) => new VendorProduct(d));
-    for (const d of created) await store(d);
-    return created;
-  }) as any);
-  jest.spyOn(VendorProduct, "updateOne").mockImplementation((async (f: any, u: any) => {
-    const p = [...products.values()].find((x) => matches(x, f));
-    if (!p) return { modifiedCount: 0 };
-    Object.assign(p, u.$set);
-    return { modifiedCount: 1 };
-  }) as any);
-  jest.spyOn(VendorProduct, "updateMany").mockImplementation((async (f: any, u: any) => {
-    const hits = [...products.values()].filter((x) => matches(x, f));
-    hits.forEach((p) => Object.assign(p, u.$set));
-    return { modifiedCount: hits.length };
-  }) as any);
-  jest.spyOn(VendorProduct, "findOneAndUpdate").mockImplementation(((f: any, u: any) => {
-    const p = [...products.values()].find((x) => matches(x, f));
-    if (p && u.$push) p.images = [...(p.images ?? []), u.$push.images];
-    if (p && u.$pull) p.images = (p.images ?? []).filter((i: any) => i.url !== u.$pull.images.url);
-    return one(p ?? null);
-  }) as any);
-  jest.spyOn(VendorProduct.prototype, "save").mockImplementation(async function (this: any) {
-    await store(this);
-    return this;
-  });
-  jest.spyOn(StockMovement, "create").mockImplementation((async (docs: any[]) => {
-    const created = docs.map((d) => new StockMovement(d));
-    for (const d of created) {
-      await d.validate();
-      movements.push(d.toObject());
-    }
-    return created;
-  }) as any);
+  memory = installVendorMemory(VendorProduct, StockMovement);
+  products = memory.products;
+  movements = memory.movements;
 });
 
 beforeEach(() => {
   process.env.JWT_SECRET = "test-jwt-secret";
-  products.clear();
-  movements.length = 0;
+  memory.reset();
 });
 
 // ── Helpers ─────────────────────────────────────────────────────────────────

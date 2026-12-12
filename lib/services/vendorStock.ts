@@ -123,3 +123,60 @@ export const applyMovement = (
   }
   return { ok: true, qtyOnHand, qtyReserved };
 };
+
+// ---------------------------------------------------------------------------
+// Atomic stock updates (plan step 10)
+//
+// A stock change is one MongoDB update: the filter only matches while the change
+// is allowed, and an update pipeline applies it and works the status out again
+// in the same operation. Two changes at the same moment can't both pass the
+// check on stale numbers, and the status can never disagree with the quantities.
+// ---------------------------------------------------------------------------
+
+const rounded = (expr: unknown) => ({ $round: [expr, 3] });
+
+/**
+ * Extra filter that matches only while applying `change` keeps
+ * 0 <= qtyReserved <= qtyOnHand (the same rule as applyMovement).
+ */
+export const stockGuard = (change: { onHandChange: number; reservedChange: number }) => ({
+  $expr: {
+    $and: [
+      { $gte: [rounded({ $add: ["$qtyReserved", change.reservedChange] }), 0] },
+      {
+        $gte: [
+          rounded({ $add: ["$qtyOnHand", change.onHandChange] }),
+          rounded({ $add: ["$qtyReserved", change.reservedChange] }),
+        ],
+      },
+    ],
+  },
+});
+
+/** Update pipeline that applies `change` and recomputes status like computeStatus. */
+export const stockUpdatePipeline = (change: { onHandChange: number; reservedChange: number }) => {
+  const free = rounded({ $subtract: ["$qtyOnHand", "$qtyReserved"] });
+  return [
+    {
+      $set: {
+        qtyOnHand: rounded({ $add: ["$qtyOnHand", change.onHandChange] }),
+        qtyReserved: rounded({ $add: ["$qtyReserved", change.reservedChange] }),
+      },
+    },
+    {
+      $set: {
+        status: {
+          $switch: {
+            branches: [
+              { case: { $lte: [free, 0] }, then: "out" },
+              { case: { $lte: [free, { $ifNull: ["$reorderLevel", 0] }] }, then: "low" },
+            ],
+            default: "available",
+          },
+        },
+        // Pipeline updates skip Mongoose timestamps
+        updatedAt: "$$NOW",
+      },
+    },
+  ];
+};
