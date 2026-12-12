@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import connect from "@/lib/db";
-import { authErrorResponse, getSession, vendorOnlyError, type UserSession } from "@/lib/auth/session";
+import { requireVendor } from "@/lib/auth/vendor";
 import { Vendor, type IVendor } from "@/lib/models/Xsite/Vendor";
 import { fieldErrorResponse, parseVendorDetails, type VendorDetailsInput } from "@/lib/services/vendorInput";
 import { goLiveBlocker, tryGoLive } from "@/lib/services/vendorService";
@@ -56,16 +56,6 @@ const toProfile = (vendor: ProfileVendor) => ({
   clientId: null,
   createdAt: vendor.createdAt,
 });
-
-const requireVendor = async (req: NextRequest): Promise<UserSession | Response> => {
-  let session;
-  try {
-    session = await getSession(req, ["user"]);
-  } catch (error) {
-    return authErrorResponse(error);
-  }
-  return vendorOnlyError(session) ?? (session as UserSession);
-};
 
 export async function GET(req: NextRequest) {
   const session = await requireVendor(req);

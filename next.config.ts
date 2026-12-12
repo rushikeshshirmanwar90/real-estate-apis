@@ -35,6 +35,12 @@ const nextConfig: NextConfig = {
     ],
   },
 
+  // The materials master list is read at runtime by the vendor catalogue routes
+  // (lib/services/materialsCatalogue.ts); standalone builds only ship files listed here
+  outputFileTracingIncludes: {
+    "/api/vendor/**": ["./data/materials-master.csv"],
+  },
+
   // CORS is handled per-origin in proxy.ts (only allowlisted origins are echoed back)
 };
 

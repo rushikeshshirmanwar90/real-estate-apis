@@ -64,7 +64,7 @@ const isCategory = (c: unknown): c is (typeof VENDOR_CATEGORIES)[number] =>
 const fail = (field: VendorField, message: string) => ({ ok: false as const, field, message });
 
 /** 400 response that also says which field is wrong */
-export const fieldErrorResponse = (field: VendorField, message: string, status = 400) =>
+export const fieldErrorResponse = (field: VendorField | (string & {}), message: string, status = 400) =>
   NextResponse.json({ success: false, message, field }, { status });
 
 const has = (body: object, key: string) => Object.prototype.hasOwnProperty.call(body, key);
