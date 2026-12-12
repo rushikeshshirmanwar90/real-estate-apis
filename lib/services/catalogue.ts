@@ -250,17 +250,34 @@ export interface LinkResult {
  * Checks the Xsite list first, then earlier shop items (including hidden ones,
  * so a hidden item isn't simply re-added).
  */
-export const linkCustomProduct = async (
-  product: { name: string; category: string; subcategory?: string; brand?: string; grade?: string; size?: string; unit: MaterialUnit; hsn?: string; price: { gstRate: number } },
-  by: { vendorId: string; loginUserId?: string }
-): Promise<LinkResult> => {
+type TypedProduct = {
+  name: string;
+  category: string;
+  subcategory?: string;
+  brand?: string;
+  grade?: string;
+  size?: string;
+  unit: MaterialUnit;
+  hsn?: string;
+  price: { gstRate: number };
+};
+
+/**
+ * Read-only: the catalogue product a typed product is, or null with the key it
+ * would be added under (used by the import preview, which must not add anything).
+ */
+export const matchCustomProduct = async (product: TypedProduct): Promise<{ item: CatalogueEntry | null; key: string }> => {
   const key = catalogueKey(product);
   const master = masterByKey().get(key);
-  if (master) return { item: { ...master, source: "xsite" }, created: false };
-
+  if (master) return { item: { ...master, source: "xsite" }, key };
   await connect();
   const existing = (await CatalogueItem.findOne({ normalizedKey: key }).lean()) as unknown as ICatalogueItem | null;
-  if (existing) return { item: toEntry(existing), created: false };
+  return { item: existing ? toEntry(existing) : null, key };
+};
+
+export const linkCustomProduct = async (product: TypedProduct, by: { vendorId: string; loginUserId?: string }): Promise<LinkResult> => {
+  const { item: found, key } = await matchCustomProduct(product);
+  if (found) return { item: found, created: false };
 
   const data = {
     masterSku: shopSku(product, key),

@@ -107,6 +107,11 @@ export const installVendorMemory = (VendorProduct: any, StockMovement: any, Cata
   };
   jest.spyOn(VendorProduct, "create").mockImplementation(createMany as any);
   jest.spyOn(VendorProduct, "insertMany").mockImplementation(createMany as any);
+  jest.spyOn(VendorProduct, "deleteMany").mockImplementation((async (f: any) => {
+    const hits = all().filter((x) => matches(x, f));
+    hits.forEach((p) => products.delete(String(p._id)));
+    return { deletedCount: hits.length };
+  }) as any);
   jest.spyOn(VendorProduct, "updateOne").mockImplementation((async (f: any, u: any) => {
     const p = all().find((x) => matches(x, f));
     if (!p) return { modifiedCount: 0 };
@@ -146,6 +151,16 @@ export const installVendorMemory = (VendorProduct: any, StockMovement: any, Cata
       await d.validate();
       movements.push(d.toObject());
     }
+    return created;
+  }) as any);
+  jest.spyOn(StockMovement, "insertMany").mockImplementation((async (docs: any[]) => {
+    if (failures.nextMovement) {
+      failures.nextMovement = false;
+      throw new Error("movement write failed");
+    }
+    const created = docs.map((d) => new StockMovement(d));
+    for (const d of created) await d.validate();
+    created.forEach((d) => movements.push(d.toObject()));
     return created;
   }) as any);
   jest.spyOn(StockMovement, "find").mockImplementation(((f: any) => query(movements.filter((m) => matches(m, f)))) as any);

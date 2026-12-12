@@ -2,8 +2,11 @@
 // breaks inside quotes, CRLF or LF line endings, and the byte-order mark Excel adds.
 // Used for the materials master list and vendor catalogue imports (plan step 11).
 
-/** Splits CSV text into rows of cells. Blank lines are skipped. */
-export const parseCsvRows = (text: string): string[][] => {
+/**
+ * Splits CSV text into rows of cells. Blank lines are skipped, unless
+ * keepBlankLines is set (an import keeps them so row numbers match the spreadsheet).
+ */
+export const parseCsvRows = (text: string, options: { keepBlankLines?: boolean } = {}): string[][] => {
   const input = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const rows: string[][] = [];
   let row: string[] = [];
@@ -12,7 +15,7 @@ export const parseCsvRows = (text: string): string[][] => {
 
   const endRow = () => {
     row.push(cell);
-    if (!(row.length === 1 && row[0] === "")) rows.push(row);
+    if (options.keepBlankLines || !(row.length === 1 && row[0] === "")) rows.push(row);
     row = [];
     cell = "";
   };
@@ -59,4 +62,18 @@ export const parseCsv = (text: string): { header: string[]; records: Record<stri
     return record;
   });
   return { header: keys, records };
+};
+
+/**
+ * Writes rows as CSV (RFC 4180), with a byte-order mark so Excel reads UTF-8 (₹, names).
+ * Text cells starting with = + - @ are prefixed with ' so a spreadsheet never runs
+ * them as formulas (product names can come from other shops). Plain numbers are left as they are.
+ */
+export const toCsv = (rows: (string | number | null | undefined)[][]): string => {
+  const cell = (value: string | number | null | undefined) => {
+    let s = value === null || value === undefined ? "" : String(value);
+    if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 };
