@@ -3,6 +3,7 @@ import connect from "@/lib/db";
 import { Vendor, type IVendor, type VendorStatus } from "@/lib/models/Xsite/Vendor";
 import { checkGstin } from "@/lib/utils/gstin";
 import { logger } from "@/lib/utils/logger";
+import { joinInvitesForVendor } from "@/lib/services/vendorLinks";
 
 // Vendor rules shared by sign-up, password set-up, login and profile edits
 // (Xsite-Vendor-Plan.md, steps 3-4).
@@ -28,7 +29,7 @@ export const VENDOR_CATEGORIES = [
   "Tools & Safety",
 ] as const;
 
-type LeanVendor = Pick<IVendor, "email" | "status" | "gstin" | "address" | "emailVerifiedAt" | "liveAt"> & { _id: unknown };
+type LeanVendor = Pick<IVendor, "email" | "phone" | "status" | "gstin" | "address" | "emailVerifiedAt" | "liveAt"> & { _id: unknown };
 
 /** Why a vendor in "setup" isn't live yet, or null when nothing is missing. */
 export const goLiveBlocker = (vendor: {
@@ -74,6 +75,9 @@ export const tryGoLive = async (
   }
 
   logger.info("Vendor went live", { vendorId: String(vendor._id), email: vendor.email });
+  // Builders who invited this shop get it as a favourite (step 14). Outside any
+  // transaction on purpose: it never throws, and going live must not wait on it.
+  if (!session) await joinInvitesForVendor(updated);
   return { status: "active", wentLive: true };
 };
 

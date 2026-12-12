@@ -11,6 +11,8 @@ const matches = (doc: any, query: any) =>
   });
 
 jest.mock("@/lib/db", () => ({ __esModule: true, default: jest.fn(async () => undefined) }));
+// Invited-supplier linking has its own tests (lib/services/vendorLinks.test.ts)
+jest.mock("@/lib/services/vendorLinks", () => ({ joinInvitesForVendor: jest.fn(async () => 0) }));
 jest.mock("@/lib/utils/logger", () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 jest.mock("@/lib/models/Xsite/Vendor", () => ({
   Vendor: {
@@ -24,6 +26,7 @@ jest.mock("@/lib/models/Xsite/Vendor", () => ({
   },
 }));
 
+import { joinInvitesForVendor } from "@/lib/services/vendorLinks";
 import { goLiveBlocker, markVendorEmailVerified, tryGoLive } from "./vendorService";
 
 const ID = "64b0000000000000000000a1";
@@ -54,12 +57,16 @@ describe("tryGoLive", () => {
     await expect(tryGoLive(ID)).resolves.toEqual({ status: "active", wentLive: true });
     expect(vendors[ID].status).toBe("active");
     expect(vendors[ID].liveAt).toBeInstanceOf(Date);
+    // Builders who invited this shop get it as a favourite
+    expect(joinInvitesForVendor).toHaveBeenCalledWith(expect.objectContaining({ email: vendors[ID].email }));
   });
 
   it("stays in setup without a GSTIN", async () => {
+    (joinInvitesForVendor as jest.Mock).mockClear();
     vendors[ID] = { ...base(), emailVerifiedAt: new Date() };
     await expect(tryGoLive(ID)).resolves.toEqual({ status: "setup", wentLive: false });
     expect(vendors[ID].liveAt).toBeUndefined();
+    expect(joinInvitesForVendor).not.toHaveBeenCalled();
   });
 
   it("stays in setup until the email is verified", async () => {

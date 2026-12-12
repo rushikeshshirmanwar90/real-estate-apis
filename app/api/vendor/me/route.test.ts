@@ -18,6 +18,8 @@ const find = (query: any) =>
   );
 
 jest.mock("@/lib/db", () => ({ __esModule: true, default: jest.fn(async () => undefined) }));
+// Invited-supplier linking has its own tests (lib/services/vendorLinks.test.ts)
+jest.mock("@/lib/services/vendorLinks", () => ({ joinInvitesForVendor: jest.fn(async () => 0) }));
 jest.mock("@/lib/utils/logger", () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 jest.mock("@/lib/models/Xsite/LoginUsers", () => ({
   LoginUser: { findById: (id: string) => q(loginUsers[id] ?? null) },

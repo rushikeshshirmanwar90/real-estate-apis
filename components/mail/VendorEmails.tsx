@@ -4,6 +4,7 @@ import * as React from "react";
 // Emails for vendor (shop) accounts, Xsite-Vendor-Plan.md step 7:
 //   VendorAccountEmail     → to the vendor when the super-admin suspends or reactivates the shop
 //   VendorLiveDigestEmail  → to the super-admin once a day, listing shops that went live
+//   SupplierInviteEmail    → to a supplier a builder invited to join Xsite (step 14)
 
 const logoUrl = "https://res.cloudinary.com/dlcq8i2sc/image/upload/v1777079492/b3lp68bfx6zojimljssr.png";
 
@@ -61,6 +62,42 @@ export const VendorAccountEmail = ({
     </Html>
   );
 };
+
+export const SupplierInviteEmail = ({ builderName, supplierName, appUrl }: { builderName: string; supplierName: string; appUrl: string }) => (
+  <Html>
+    <Head />
+    <Body style={main}>
+      <Preview>{`${builderName} invited you to take their orders on Xsite`}</Preview>
+      <Container style={container}>
+        <Section style={cover}>
+          <Section style={imageSection}>
+            <Img src={logoUrl} width="600" height="auto" alt="Xsite" />
+          </Section>
+          <Section style={upper}>
+            <Heading style={h1}>{builderName} invited you to Xsite</Heading>
+            <Text style={text}>Hello {supplierName},</Text>
+            <Text style={text}>
+              {builderName} uses Xsite to run their construction sites and order building material. They would like to send their orders to
+              your shop through Xsite.
+            </Text>
+            <Text style={text}>
+              Registering your shop is free. Download the Xsite app, choose &quot;Register your shop&quot;, and use this email or your mobile
+              number so {builderName} finds you straight away.
+            </Text>
+            <Section style={box}>
+              <Text style={boxLabel}>Get the Xsite app</Text>
+              <Text style={boxValue}>
+                <a href={appUrl}>{appUrl}</a>
+              </Text>
+            </Section>
+            <Text style={footer}>You got this email because {builderName} added you as their supplier on Xsite. If you don&apos;t know them, you can ignore it.</Text>
+          </Section>
+          <Hr style={hr} />
+        </Section>
+      </Container>
+    </Body>
+  </Html>
+);
 
 export interface LiveVendorRow {
   shopName: string;
