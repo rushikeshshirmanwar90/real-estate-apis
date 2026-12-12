@@ -20,7 +20,13 @@ export type VendorField =
   | "address.pincode"
   | "location"
   | "categories"
-  | "deliveryRadiusKm";
+  | "deliveryRadiusKm"
+  | "minOrderValue"
+  | "deliveryCharge"
+  | "upiId"
+  | "bank.name"
+  | "bank.account"
+  | "bank.ifsc";
 
 export interface VendorDetailsInput {
   shopName?: unknown;
@@ -31,6 +37,11 @@ export interface VendorDetailsInput {
   location?: { latitude?: unknown; longitude?: unknown } | null;
   categories?: unknown;
   deliveryRadiusKm?: unknown;
+  /** whole paise (step 13) */
+  minOrderValue?: unknown;
+  deliveryCharge?: unknown;
+  upiId?: unknown;
+  bank?: { name?: unknown; account?: unknown; ifsc?: unknown } | null;
 }
 
 export interface VendorDetails {
@@ -43,7 +54,18 @@ export interface VendorDetails {
   location: { type: "Point"; coordinates: [number, number] };
   categories: string[];
   deliveryRadiusKm: number;
+  /** Payment and delivery terms (step 13); only present when sent */
+  minOrderValue?: number;
+  deliveryCharge?: number;
+  /** null = remove the saved one */
+  upiId?: string | null;
+  bank?: { name: string; account: string; ifsc: string } | null;
 }
+
+/** ₹10,00,000 in paise: a sanity cap for minimum order and delivery charge */
+export const MAX_SHOP_AMOUNT = 100_000_000;
+export const UPI_ID_FORMAT = /^[a-z0-9._-]{2,256}@[a-z][a-z0-9.-]{1,63}$/;
+export const IFSC_FORMAT = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; field: VendorField; message: string };
 
@@ -77,12 +99,12 @@ const has = (body: object, key: string) => Object.prototype.hasOwnProperty.call(
  */
 export function parseVendorDetails(
   body: VendorDetailsInput,
-  options: { partial: true; existing: { state: string; gstin?: string | null } }
+  options: { partial: true; existing: { state: string; gstin?: string | null; bankAccount?: string | null } }
 ): ParseResult<Partial<VendorDetails>>;
 export function parseVendorDetails(body: VendorDetailsInput, options?: { partial?: false }): ParseResult<VendorDetails>;
 export function parseVendorDetails(
   body: VendorDetailsInput,
-  options: { partial?: boolean; existing?: { state: string; gstin?: string | null } } = {}
+  options: { partial?: boolean; existing?: { state: string; gstin?: string | null; bankAccount?: string | null } } = {}
 ): ParseResult<Partial<VendorDetails>> {
   const partial = !!options.partial;
   const want = (key: keyof VendorDetailsInput) => !partial || has(body, key);
@@ -152,6 +174,43 @@ export function parseVendorDetails(
         return fail("deliveryRadiusKm", "Delivery radius must be between 1 and 200 km");
       }
       out.deliveryRadiusKm = Math.round(radius);
+    }
+  }
+
+  // Payment and delivery terms (step 13): checked only when sent, at sign-up too
+  for (const key of ["minOrderValue", "deliveryCharge"] as const) {
+    if (!has(body, key)) continue;
+    const given = body[key];
+    const amount = given === null || given === "" ? 0 : toNumber(given);
+    const label = key === "minOrderValue" ? "Minimum order" : "Delivery charge";
+    if (amount === null || amount < 0 || !Number.isInteger(amount)) return fail(key, `${label} must be a whole amount in paise, 0 or more`);
+    if (amount > MAX_SHOP_AMOUNT) return fail(key, `${label} can be at most ₹10,00,000`);
+    out[key] = amount;
+  }
+
+  if (has(body, "upiId")) {
+    const upi = typeof body.upiId === "string" ? body.upiId.trim().toLowerCase() : "";
+    if (!upi) out.upiId = null;
+    else if (!UPI_ID_FORMAT.test(upi)) return fail("upiId", "Enter a UPI ID like shopname@okhdfcbank");
+    else out.upiId = upi;
+  }
+
+  if (has(body, "bank")) {
+    const bank = body.bank;
+    if (bank === null) {
+      out.bank = null;
+    } else if (typeof bank !== "object" || Array.isArray(bank)) {
+      return fail("bank.account", "Enter the bank details");
+    } else {
+      const name = cleanText(bank.name, 120);
+      // Left out when only the name or IFSC changes: keep the saved number
+      const rawAccount = String(bank.account ?? "").replace(/[\s-]/g, "");
+      const account = rawAccount || options.existing?.bankAccount || "";
+      const ifsc = String(bank.ifsc ?? "").replace(/\s/g, "").toUpperCase();
+      if (name.length < 2) return fail("bank.name", "Enter the account holder's name as it is in the bank");
+      if (!/^\d{9,18}$/.test(account)) return fail("bank.account", "Enter the account number (9 to 18 digits)");
+      if (!IFSC_FORMAT.test(ifsc)) return fail("bank.ifsc", "Enter the 11-character IFSC, like HDFC0001234");
+      out.bank = { name, account, ifsc };
     }
   }
 

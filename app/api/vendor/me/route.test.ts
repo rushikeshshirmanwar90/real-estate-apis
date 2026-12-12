@@ -46,6 +46,11 @@ jest.mock("@/lib/models/Xsite/Vendor", () => ({
 
 import { GET, PATCH } from "./route";
 import { signUserToken } from "@/lib/auth/session";
+import { VendorProduct } from "@/lib/models/Xsite/VendorProduct";
+import { StockMovement } from "@/lib/models/Xsite/StockMovement";
+import { installVendorMemory } from "@/test-utils/vendorMemory";
+
+const memory = installVendorMemory(VendorProduct, StockMovement);
 
 const VENDOR_ID = "64b000000000000000000f01";
 const OTHER_VENDOR_ID = "64b000000000000000000f02";
@@ -69,6 +74,7 @@ const call = async (handler: typeof GET | typeof PATCH, body?: unknown, loginId 
 
 beforeEach(() => {
   process.env.JWT_SECRET = "test-jwt-secret";
+  memory.reset();
   for (const k of Object.keys(vendors)) delete vendors[k];
   loginUsers[VENDOR_LOGIN] = { _id: VENDOR_LOGIN, email: "shop@v.com", userType: "vendor", tokenVersion: 0 };
   loginUsers[STAFF_LOGIN] = { _id: STAFF_LOGIN, email: "staff@a.com", userType: "staff", tokenVersion: 0 };
@@ -108,6 +114,44 @@ describe("GET /api/vendor/me", () => {
 
   it("is refused to everyone who isn't a vendor", async () => {
     expect((await call(GET, undefined, STAFF_LOGIN)).status).toBe(403);
+  });
+
+  it("adds Home counts: products, low and out of stock, and what needs stock first (step 13)", async () => {
+    const product = (id: string, name: string, qtyOnHand: number, reorderLevel: number, extra: Record<string, unknown> = {}) =>
+      memory.products.set(id, {
+        _id: id,
+        vendorId: VENDOR_ID,
+        masterSku: `SKU-${id}`,
+        name,
+        category: "Cement",
+        unit: "bags",
+        qtyOnHand,
+        qtyReserved: 0,
+        reorderLevel,
+        status: qtyOnHand <= 0 ? "out" : qtyOnHand <= reorderLevel ? "low" : "available",
+        isActive: true,
+        ...extra,
+      });
+    product("64b0000000000000000000a1", "UltraTech OPC 53", 200, 20);
+    product("64b0000000000000000000a2", "ACC PPC", 10, 20);
+    product("64b0000000000000000000a3", "Birla White", 0, 5);
+    product("64b0000000000000000000a4", "Ambuja PPC", 0, 5, { isActive: false });
+    product("64b0000000000000000000a5", "Other shop cement", 0, 5, { vendorId: OTHER_VENDOR_ID });
+
+    const { body } = await call(GET);
+    expect(body.data.summary).toEqual({
+      products: 3,
+      lowStock: 1,
+      outOfStock: 1,
+      needStock: [
+        expect.objectContaining({ name: "ACC PPC", status: "low", qtyOnHand: 10, unit: "bags" }),
+        expect.objectContaining({ name: "Birla White", status: "out", qtyOnHand: 0 }),
+      ],
+      ordersEnabled: false,
+      newOrders: 0,
+      toDispatch: 0,
+      salesThisMonth: 0,
+    });
   });
 
   it("is refused to a suspended vendor", async () => {
@@ -206,8 +250,54 @@ describe("PATCH /api/vendor/me", () => {
     expect((await call(PATCH, { shopName: "X shop" }, STAFF_LOGIN)).status).toBe(403);
   });
 
-  it("doesn't send bank details back", async () => {
+  it("never sends the bank account number back, only its last 4 digits", async () => {
     const { body } = await call(PATCH, { shopName: "Shree Traders" });
-    expect(body.data.bank).toBeUndefined();
+    expect(body.data.bank).toEqual({ name: null, ifsc: null, accountLast4: "7890" });
+    expect(JSON.stringify(body)).not.toContain("1234567890");
+  });
+
+  it("saves minimum order, delivery charge, UPI ID and bank details (step 13)", async () => {
+    const { status, body } = await call(PATCH, {
+      minOrderValue: 500000,
+      deliveryCharge: 30000,
+      upiId: " Shree.Traders@OKHDFCBANK ",
+      bank: { name: "Shree Cement Traders", account: "5010 0123 4567 89", ifsc: "hdfc0001234" },
+    });
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({
+      minOrderValue: 500000,
+      deliveryCharge: 30000,
+      upiId: "shree.traders@okhdfcbank",
+      bank: { name: "Shree Cement Traders", ifsc: "HDFC0001234", accountLast4: "6789" },
+    });
+    expect(vendors[VENDOR_ID].bank.account).toBe("50100123456789");
+    expect(body.data.summary).toMatchObject({ products: 0, ordersEnabled: false });
+  });
+
+  it("keeps the saved account number when only the name or IFSC changes", async () => {
+    const { status } = await call(PATCH, { bank: { name: "Ravi Patil", ifsc: "SBIN0004321" } });
+    expect(status).toBe(200);
+    expect(vendors[VENDOR_ID].bank).toEqual({ name: "Ravi Patil", account: "1234567890", ifsc: "SBIN0004321" });
+  });
+
+  it("removes the UPI ID or bank details when cleared", async () => {
+    vendors[VENDOR_ID].upiId = "shop@ybl";
+    const { status, body } = await call(PATCH, { upiId: "", bank: null });
+    expect(status).toBe(200);
+    expect(vendors[VENDOR_ID].upiId).toBeUndefined();
+    expect(vendors[VENDOR_ID].bank).toBeUndefined();
+    expect(body.data).toMatchObject({ upiId: null, bank: null });
+  });
+
+  it("says which payment or delivery field is wrong", async () => {
+    const field = async (body: unknown) => (await call(PATCH, body)).body.field;
+    expect(await field({ minOrderValue: -100 })).toBe("minOrderValue");
+    expect(await field({ minOrderValue: 100.5 })).toBe("minOrderValue");
+    expect(await field({ deliveryCharge: 200_000_000 })).toBe("deliveryCharge");
+    expect(await field({ upiId: "not a upi" })).toBe("upiId");
+    expect(await field({ bank: { name: "R", account: "123", ifsc: "HDFC0001234" } })).toBe("bank.name");
+    expect(await field({ bank: { name: "Ravi", account: "12ab", ifsc: "HDFC0001234" } })).toBe("bank.account");
+    expect(await field({ bank: { name: "Ravi", account: "1234567890", ifsc: "HDFC1234" } })).toBe("bank.ifsc");
+    expect(vendors[VENDOR_ID].minOrderValue).toBeUndefined();
   });
 });
