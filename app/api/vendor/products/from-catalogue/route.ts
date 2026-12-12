@@ -4,33 +4,53 @@ import { requireVendor } from "@/lib/auth/vendor";
 import { VendorProduct } from "@/lib/models/Xsite/VendorProduct";
 import { findCatalogueItem, type CatalogueEntry } from "@/lib/services/catalogue";
 import { newFromCatalogue } from "@/lib/services/vendorProducts";
+import { roundQty } from "@/lib/services/vendorStock";
+import { applyStockChange } from "@/lib/services/vendorStockService";
+import { fieldErrorResponse } from "@/lib/services/vendorInput";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { logger } from "@/lib/utils/logger";
 
 /**
- * POST /api/vendor/products/from-catalogue  { masterSkus: string[] }  (up to 200)
+ * POST /api/vendor/products/from-catalogue  (up to 200 products)
+ *   { items: [{ masterSku, qty? }] }   or   { masterSkus: string[] }
  * (Xsite-Vendor-Plan.md step 9) Adds several catalogue products at once from the
- * "Add from catalogue" screen, each at zero stock with no price yet (decision
- * 11 Dec 2026). Products the shop already has are skipped; ones it removed
- * earlier are brought back. Returns what happened to each SKU.
+ * "Add from catalogue" screen, with no price yet. Each starts with the quantity
+ * the shop entered (12 Dec 2026), recorded as "Opening stock" in its history,
+ * or at zero stock without one. Products the shop already has are skipped (their
+ * stock is not touched); ones it removed earlier are brought back. Returns what
+ * happened to each SKU.
  */
 const MAX_PER_REQUEST = 200;
+const MAX_QTY = 10_000_000;
 
 export async function POST(req: NextRequest) {
   const session = await requireVendor(req);
   if (session instanceof Response) return session;
 
-  let body: { masterSkus?: unknown };
+  let body: { masterSkus?: unknown; items?: unknown };
   try {
     body = await req.json();
   } catch {
     return errorResponse("Invalid request body", 400);
   }
-  const raw = Array.isArray(body?.masterSkus) ? body.masterSkus : null;
+  const raw: unknown[] | null = Array.isArray(body?.items) ? body.items : Array.isArray(body?.masterSkus) ? body.masterSkus : null;
   if (!raw || raw.length === 0) return errorResponse("Choose at least one product", 400);
   if (raw.length > MAX_PER_REQUEST) return errorResponse(`Add up to ${MAX_PER_REQUEST} products at a time`, 400);
 
-  const skus = Array.from(new Set(raw.filter((s): s is string => typeof s === "string").map((s) => s.trim().toUpperCase())));
+  // SKU → opening quantity (0 = none)
+  const qtyBySku = new Map<string, number>();
+  for (const entry of raw) {
+    const sku = typeof entry === "string" ? entry : (entry as { masterSku?: unknown } | null)?.masterSku;
+    if (typeof sku !== "string" || !sku.trim()) continue;
+    const rawQty = typeof entry === "string" ? undefined : (entry as { qty?: unknown }).qty;
+    const qty = rawQty === undefined || rawQty === null || rawQty === "" ? 0 : Number(rawQty);
+    if (!Number.isFinite(qty) || qty < 0 || qty > MAX_QTY) {
+      return fieldErrorResponse("qty", `Enter a quantity of 0 or more for ${sku.trim().toUpperCase()}`);
+    }
+    qtyBySku.set(sku.trim().toUpperCase(), roundQty(qty));
+  }
+  const skus = Array.from(qtyBySku.keys());
+  if (skus.length === 0) return errorResponse("Choose at least one product", 400);
 
   try {
     // The Xsite list plus products added by shops
@@ -84,13 +104,43 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    logger.info("Vendor products added from catalogue", { vendorId: session.vendorId, added, restored, skipped: alreadyAdded.length });
+    // Opening stock for the products added or brought back by this request,
+    // through the normal stock path so each gets an "Opening stock" movement
+    const already = new Set(alreadyAdded);
+    const toStock = known.filter((s) => !already.has(s) && (qtyBySku.get(s) ?? 0) > 0);
+    let stocked = 0;
+    const stockFailed: string[] = [];
+    if (toStock.length > 0) {
+      const rows = (await VendorProduct.find({ vendorId: session.vendorId, masterSku: { $in: toStock }, isActive: true })
+        .select("_id masterSku")
+        .lean()) as unknown as { _id: unknown; masterSku: string }[];
+      const idBySku = new Map(rows.map((r) => [r.masterSku, String(r._id)]));
+      for (const sku of toStock) {
+        const productId = idBySku.get(sku);
+        const result = productId
+          ? await applyStockChange({
+              vendorId: session.vendorId,
+              productId,
+              type: "inward",
+              qty: qtyBySku.get(sku)!,
+              note: "Opening stock",
+              byUserId: session.loginUserId,
+            })
+          : null;
+        if (result?.ok) stocked++;
+        else stockFailed.push(sku);
+      }
+      if (stockFailed.length > 0) logger.warn("Opening stock not recorded", { vendorId: session.vendorId, stockFailed });
+    }
+
+    logger.info("Vendor products added from catalogue", { vendorId: session.vendorId, added, restored, stocked, skipped: alreadyAdded.length });
     const total = added + restored;
-    return successResponse(
-      { added, restored, alreadyAdded, unknown },
-      total === 0 ? "Nothing new to add" : `${total} product${total === 1 ? "" : "s"} added to your stock list`,
-      total > 0 ? 201 : 200
-    );
+    const message =
+      total === 0
+        ? "Nothing new to add"
+        : `${total} product${total === 1 ? "" : "s"} added${stocked > 0 ? `, ${stocked} with stock` : " to your stock list"}` +
+          (stockFailed.length > 0 ? `. Stock wasn't saved for ${stockFailed.length}; add it from the Stock tab` : "");
+    return successResponse({ added, restored, alreadyAdded, unknown, stocked, stockFailed }, message, total > 0 ? 201 : 200);
   } catch (error) {
     logger.error("POST /api/vendor/products/from-catalogue error", { error: error instanceof Error ? error.message : String(error) });
     return errorResponse("Failed to add the products", 500, error);

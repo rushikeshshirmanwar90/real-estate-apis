@@ -192,8 +192,35 @@ describe("POST /api/vendor/products/from-catalogue", () => {
     await call(createProduct, { body: { masterSku: TMT12 } });
     const { status, body } = await call(addFromCatalogue, { url, body: { masterSkus: [TMT12, ULTRA53, "AGG-RIVER-SAND", "BAD-SKU", ULTRA53] } });
     expect(status).toBe(201);
-    expect(body.data).toEqual({ added: 2, restored: 0, alreadyAdded: [TMT12], unknown: ["BAD-SKU"] });
+    expect(body.data).toEqual({ added: 2, restored: 0, alreadyAdded: [TMT12], unknown: ["BAD-SKU"], stocked: 0, stockFailed: [] });
     expect([...products.values()].every((p) => p.qtyOnHand === 0 && p.status === "out")).toBe(true);
+  });
+
+  it("adds each product with the quantity entered, recorded as opening stock", async () => {
+    await call(createProduct, { body: { masterSku: TMT12 } });
+    const { status, body } = await call(addFromCatalogue, {
+      url,
+      body: { items: [{ masterSku: ULTRA53, qty: 120 }, { masterSku: "AGG-RIVER-SAND", qty: 0 }, { masterSku: TMT12, qty: 50 }] },
+    });
+    expect(status).toBe(201);
+    expect(body.data).toMatchObject({ added: 2, alreadyAdded: [TMT12], stocked: 1, stockFailed: [] });
+    expect(body.message).toBe("2 products added, 1 with stock");
+    const bySku = new Map([...products.values()].map((p) => [p.masterSku, p]));
+    expect(bySku.get(ULTRA53)).toMatchObject({ qtyOnHand: 120, status: "available" });
+    expect(bySku.get("AGG-RIVER-SAND")).toMatchObject({ qtyOnHand: 0, status: "out" });
+    // A product the shop already had keeps its stock
+    expect(bySku.get(TMT12)).toMatchObject({ qtyOnHand: 0 });
+    expect(movements).toHaveLength(1);
+    expect(movements[0]).toMatchObject({ type: "inward", qty: 120, balanceAfter: 120, note: "Opening stock" });
+  });
+
+  it("refuses a quantity that isn't a number of 0 or more", async () => {
+    for (const qty of [-1, "abc", 1e9]) {
+      const { status, body } = await call(addFromCatalogue, { url, body: { items: [{ masterSku: ULTRA53, qty }] } });
+      expect(status).toBe(400);
+      expect(body.field).toBe("qty");
+    }
+    expect(products.size).toBe(0);
   });
 
   it("limits the batch and needs at least one product", async () => {
