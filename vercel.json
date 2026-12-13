@@ -11,6 +11,10 @@
     {
       "path": "/api/cron/vendor-live-digest",
       "schedule": "35 18 * * *"
+    },
+    {
+      "path": "/api/cron/vendor-low-stock",
+      "schedule": "30 3 * * *"
     }
   ]
 }

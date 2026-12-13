@@ -16,6 +16,8 @@ const matches = (doc: any, query: any) =>
     return String(doc[k]) === String(cond);
   });
 
+// Invites are claimed on go-live (step 14); tested in vendorLinks.test.ts
+jest.mock("@/lib/services/vendorLinks", () => ({ claimInvitesForVendor: jest.fn(async () => 0) }));
 jest.mock("@/lib/db", () => ({ __esModule: true, default: jest.fn(async () => undefined) }));
 jest.mock("@/lib/utils/logger", () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 jest.mock("@/lib/utils/transaction-helper", () => ({

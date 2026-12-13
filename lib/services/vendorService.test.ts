@@ -10,6 +10,8 @@ const matches = (doc: any, query: any) =>
     return String(doc[key]) === String(cond);
   });
 
+// Invites are claimed on go-live (step 14); tested in vendorLinks.test.ts
+jest.mock("@/lib/services/vendorLinks", () => ({ claimInvitesForVendor: jest.fn(async () => 0) }));
 jest.mock("@/lib/db", () => ({ __esModule: true, default: jest.fn(async () => undefined) }));
 jest.mock("@/lib/utils/logger", () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 jest.mock("@/lib/models/Xsite/Vendor", () => ({
@@ -53,6 +55,9 @@ describe("tryGoLive", () => {
     vendors[ID] = { ...base(), emailVerifiedAt: new Date(), gstin: VALID_GSTIN };
     await expect(tryGoLive(ID)).resolves.toEqual({ status: "active", wentLive: true });
     expect(vendors[ID].status).toBe("active");
+    // Builders who invited this shop get it as a favourite (step 14)
+    const { claimInvitesForVendor } = jest.requireMock("@/lib/services/vendorLinks");
+    expect(claimInvitesForVendor).toHaveBeenCalledWith(expect.objectContaining({ email: vendors[ID].email }));
     expect(vendors[ID].liveAt).toBeInstanceOf(Date);
   });
 

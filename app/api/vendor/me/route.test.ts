@@ -17,6 +17,8 @@ const find = (query: any) =>
     })
   );
 
+// Invites are claimed on go-live (step 14); tested in vendorLinks.test.ts
+jest.mock("@/lib/services/vendorLinks", () => ({ claimInvitesForVendor: jest.fn(async () => 0) }));
 jest.mock("@/lib/db", () => ({ __esModule: true, default: jest.fn(async () => undefined) }));
 jest.mock("@/lib/utils/logger", () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 jest.mock("@/lib/models/Xsite/LoginUsers", () => ({
@@ -206,8 +208,43 @@ describe("PATCH /api/vendor/me", () => {
     expect((await call(PATCH, { shopName: "X shop" }, STAFF_LOGIN)).status).toBe(403);
   });
 
-  it("doesn't send bank details back", async () => {
+  it("never sends the full bank account number back, only its last 4 digits", async () => {
     const { body } = await call(PATCH, { shopName: "Shree Traders" });
-    expect(body.data.bank).toBeUndefined();
+    expect(body.data.bank).toEqual({ name: "", ifsc: "", accountLast4: "7890" });
+    expect(JSON.stringify(body)).not.toContain("1234567890");
+  });
+});
+
+describe("PATCH /api/vendor/me: order settings and payment details (step 13)", () => {
+  it("saves minimum order and delivery charge in paise", async () => {
+    const { status, body } = await call(PATCH, { minOrderValue: 500000, deliveryCharge: "15000" });
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({ minOrderValue: 500000, deliveryCharge: 15000 });
+    expect((await call(PATCH, { minOrderValue: 99.5 })).body.field).toBe("minOrderValue");
+    expect((await call(PATCH, { deliveryCharge: -1 })).body.field).toBe("deliveryCharge");
+    expect((await call(PATCH, { deliveryCharge: "" })).body.data.deliveryCharge).toBe(0);
+  });
+
+  it("checks and saves a UPI ID, and removes it when cleared", async () => {
+    expect((await call(PATCH, { upiId: " ShreeTraders@okhdfcbank " })).body.data.upiId).toBe("shreetraders@okhdfcbank");
+    expect((await call(PATCH, { upiId: "not a upi" })).body.field).toBe("upiId");
+    const cleared = await call(PATCH, { upiId: "" });
+    expect(cleared.body.data.upiId).toBeNull();
+    expect(vendors[VENDOR_ID].upiId).toBeUndefined();
+  });
+
+  it("checks bank details together, masks the number, and removes them when cleared", async () => {
+    const bad = await call(PATCH, { bank: { name: "HDFC", account: "12ab", ifsc: "HDFC0001234" } });
+    expect(bad.body.field).toBe("bank.account");
+    expect((await call(PATCH, { bank: { name: "HDFC", account: "123456789012", ifsc: "HDFC1234" } })).body.field).toBe("bank.ifsc");
+
+    const saved = await call(PATCH, { bank: { name: "Ravi Patil", account: "1234 5678 9012", ifsc: "hdfc0001234" } });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.bank).toEqual({ name: "Ravi Patil", ifsc: "HDFC0001234", accountLast4: "9012" });
+    expect(vendors[VENDOR_ID].bank).toEqual({ name: "Ravi Patil", account: "123456789012", ifsc: "HDFC0001234" });
+
+    const cleared = await call(PATCH, { bank: { name: "", account: "", ifsc: "" } });
+    expect(cleared.body.data.bank).toBeNull();
+    expect(vendors[VENDOR_ID].bank).toBeUndefined();
   });
 });

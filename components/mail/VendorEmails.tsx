@@ -4,6 +4,7 @@ import * as React from "react";
 // Emails for vendor (shop) accounts, Xsite-Vendor-Plan.md step 7:
 //   VendorAccountEmail     → to the vendor when the super-admin suspends or reactivates the shop
 //   VendorLiveDigestEmail  → to the super-admin once a day, listing shops that went live
+//   VendorInviteEmail      → to a supplier a builder invites to Xsite (step 14)
 
 const logoUrl = "https://res.cloudinary.com/dlcq8i2sc/image/upload/v1777079492/b3lp68bfx6zojimljssr.png";
 
@@ -101,6 +102,47 @@ export const VendorLiveDigestEmail = ({ dayLabel, vendors }: { dayLabel: string;
               </Section>
             ))}
           </Section>
+        </Section>
+      </Container>
+    </Body>
+  </Html>
+);
+
+export const VendorInviteEmail = ({
+  builderName,
+  supplierName,
+  appUrl,
+}: {
+  builderName: string;
+  supplierName: string;
+  appUrl: string;
+}) => (
+  <Html>
+    <Head />
+    <Body style={main}>
+      <Preview>{`${builderName} wants to order material from you on Xsite`}</Preview>
+      <Container style={container}>
+        <Section style={cover}>
+          <Section style={imageSection}>
+            <Img src={logoUrl} width="600" height="auto" alt="Xsite" />
+          </Section>
+          <Section style={upper}>
+            <Heading style={h1}>{builderName} invited you to Xsite</Heading>
+            <Text style={text}>Hello {supplierName},</Text>
+            <Text style={text}>
+              {builderName} uses Xsite to run their construction sites and would like to order material from your shop
+              through the app. You get orders with the site address and quantities, update your stock from your phone, and
+              builders near you can find your shop too.
+            </Text>
+            <Section style={box}>
+              <Text style={boxLabel}>How to join (free)</Text>
+              <Text style={boxValue}>1. Install the Xsite app: {appUrl}</Text>
+              <Text style={boxValue}>2. On the login screen, tap &quot;Register as Vendor&quot;.</Text>
+              <Text style={boxValue}>3. Use this email address, so {builderName} finds you straight away.</Text>
+            </Section>
+            <Text style={footer}>This message was sent by Xsite on behalf of {builderName}. If you weren&apos;t expecting it, you can ignore it.</Text>
+          </Section>
+          <Hr style={hr} />
         </Section>
       </Container>
     </Body>

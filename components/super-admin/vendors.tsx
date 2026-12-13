@@ -42,6 +42,8 @@ interface VendorRow {
   ratingAvg: number
   ratingCount: number
   reportCount: number
+  /** Hidden from builders after 3 reports until cleared or suspended (step 25) */
+  reportHold?: boolean
   orderCount: number | null
 }
 
@@ -185,7 +187,7 @@ export default function VendorsAdmin() {
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState("")
 
-  const [target, setTarget] = useState<{ vendor: VendorRow; action: "suspend" | "reactivate" } | null>(null)
+  const [target, setTarget] = useState<{ vendor: VendorRow; action: "suspend" | "reactivate" | "clear_reports" } | null>(null)
   const [reason, setReason] = useState("")
   const [actionError, setActionError] = useState("")
   const [acting, setActing] = useState(false)
@@ -244,7 +246,7 @@ export default function VendorsAdmin() {
     load()
   }, [load])
 
-  const openAction = (vendor: VendorRow, action: "suspend" | "reactivate") => {
+  const openAction = (vendor: VendorRow, action: "suspend" | "reactivate" | "clear_reports") => {
     setTarget({ vendor, action })
     setReason("")
     setActionError("")
@@ -433,15 +435,23 @@ export default function VendorsAdmin() {
                         </TableCell>
                         <TableCell className="text-right">
                           {v.reportCount > 0 ? (
-                            <span className="inline-flex items-center gap-1 font-semibold text-red-700">
-                              <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
-                              {v.reportCount}
-                            </span>
+                            <div className="flex flex-col items-end gap-1">
+                              <span className="inline-flex items-center gap-1 font-semibold text-red-700">
+                                <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
+                                {v.reportCount}
+                              </span>
+                              {v.reportHold && <Badge variant="destructive">Hidden from builders</Badge>}
+                            </div>
                           ) : (
                             <span className="text-sm text-slate-400">0</span>
                           )}
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right space-x-2 whitespace-nowrap">
+                          {v.reportHold && v.status !== "suspended" && (
+                            <Button size="sm" variant="outline" onClick={() => openAction(v, "clear_reports")}>
+                              Clear reports
+                            </Button>
+                          )}
                           {v.status === "suspended" ? (
                             <Button size="sm" variant="outline" onClick={() => openAction(v, "reactivate")}>
                               <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden />
@@ -493,12 +503,18 @@ export default function VendorsAdmin() {
             <>
               <DialogHeader>
                 <DialogTitle>
-                  {target.action === "suspend" ? `Suspend ${target.vendor.shopName}?` : `Reactivate ${target.vendor.shopName}?`}
+                  {target.action === "suspend"
+                    ? `Suspend ${target.vendor.shopName}?`
+                    : target.action === "clear_reports"
+                      ? `Clear reports for ${target.vendor.shopName}?`
+                      : `Reactivate ${target.vendor.shopName}?`}
                 </DialogTitle>
                 <DialogDescription>
                   {target.action === "suspend"
                     ? "The shop disappears for builders at once. The vendor is signed out, can't log in, and is emailed the reason below."
-                    : "The vendor can log in again. The shop goes live straight away if its GSTIN is still valid. The vendor is emailed."}
+                    : target.action === "clear_reports"
+                      ? "Use this when you've checked the reports and they don't hold up. The shop shows to builders again, and only new reports count toward hiding it next time."
+                      : "The vendor can log in again. The shop goes live straight away if its GSTIN is still valid. The vendor is emailed."}
                 </DialogDescription>
               </DialogHeader>
               {target.action === "suspend" && (
@@ -528,7 +544,7 @@ export default function VendorsAdmin() {
                 </Button>
                 <Button variant={target.action === "suspend" ? "destructive" : "default"} onClick={runAction} disabled={acting}>
                   {acting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
-                  {target.action === "suspend" ? "Suspend vendor" : "Reactivate vendor"}
+                  {target.action === "suspend" ? "Suspend vendor" : target.action === "clear_reports" ? "Clear reports" : "Reactivate vendor"}
                 </Button>
               </DialogFooter>
             </>

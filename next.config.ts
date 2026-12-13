@@ -4,6 +4,12 @@ const nextConfig: NextConfig = {
 
   output: "standalone",
 
+  // Files read at runtime that the standalone build can't find by itself
+  outputFileTracingIncludes: {
+    // Materials master list for vendor catalogues (Xsite-Vendor-Plan.md step 11)
+    "/api/vendor/**": ["./data/materials-master.csv"],
+  },
+
   eslint: {
     ignoreDuringBuilds: true,
   },

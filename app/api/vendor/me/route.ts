@@ -17,17 +17,21 @@ import { logger } from "@/lib/utils/logger";
  *         radius. Email can't be changed here. Runs tryGoLive after every save, so
  *         adding a valid GSTIN takes the vendor live at once.
  *
+ * Step 13 adds minimum order, delivery charge, UPI and bank details (send "" or
+ * null to remove UPI or bank). The bank account number is never sent back in
+ * full: only its last 4 digits. Home screen counts are in GET /api/vendor/me/summary,
+ * so this call stays light (the app reads it on every start).
+ *
  * The vendor is always taken from the login token, never from the request.
- * Step 13 adds order and stock counts, minimum order, delivery charge, UPI and bank.
  */
 
 const PROFILE_FIELDS =
-  "shopName ownerName email phone gstin address location categories deliveryRadiusKm minOrderValue deliveryCharge status emailVerifiedAt liveAt createdAt";
+  "shopName ownerName email phone gstin address location categories deliveryRadiusKm minOrderValue deliveryCharge upiId +bank status emailVerifiedAt liveAt createdAt";
 
 type ProfileVendor = Pick<
   IVendor,
   | "shopName" | "ownerName" | "email" | "phone" | "gstin" | "address" | "location" | "categories"
-  | "deliveryRadiusKm" | "minOrderValue" | "deliveryCharge" | "status" | "emailVerifiedAt" | "liveAt" | "createdAt"
+  | "deliveryRadiusKm" | "minOrderValue" | "deliveryCharge" | "upiId" | "bank" | "status" | "emailVerifiedAt" | "liveAt" | "createdAt"
 > & { _id: unknown };
 
 const toProfile = (vendor: ProfileVendor) => ({
@@ -47,6 +51,11 @@ const toProfile = (vendor: ProfileVendor) => ({
   deliveryRadiusKm: vendor.deliveryRadiusKm,
   minOrderValue: vendor.minOrderValue ?? 0,
   deliveryCharge: vendor.deliveryCharge ?? 0,
+  upiId: vendor.upiId ?? null,
+  // Only enough to recognise the account; the full number stays on the server
+  bank: vendor.bank?.account
+    ? { name: vendor.bank.name ?? "", ifsc: vendor.bank.ifsc ?? "", accountLast4: vendor.bank.account.slice(-4) }
+    : null,
   status: vendor.status,
   // What the app's "go live" banner asks for; null once live
   goLiveBlocker: vendor.status === "setup" ? goLiveBlocker(vendor) : null,
@@ -126,9 +135,16 @@ export async function PATCH(req: NextRequest) {
       if (taken) return fieldErrorResponse("gstin", "This GSTIN is already used by another shop on Xsite.", 409);
     }
 
-    const { gstin, ...rest } = changes;
-    const update: Record<string, unknown> = { $set: { ...rest, ...(gstin ? { gstin } : {}) } };
-    if (gstin === null) update.$unset = { gstin: 1 };
+    // null means "remove": gstin (setup shops only, checked above), UPI ID, bank details
+    const $set: Record<string, unknown> = {};
+    const $unset: Record<string, 1> = {};
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) $unset[key] = 1;
+      else if (value !== undefined) $set[key] = value;
+    }
+    const update: Record<string, unknown> = {};
+    if (Object.keys($set).length) update.$set = $set;
+    if (Object.keys($unset).length) update.$unset = $unset;
 
     await Vendor.updateOne({ _id: current._id }, update, { runValidators: true });
     const { wentLive } = await tryGoLive(current._id);

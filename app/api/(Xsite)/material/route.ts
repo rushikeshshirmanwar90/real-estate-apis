@@ -492,6 +492,8 @@ export const POST = async (req: NextRequest) => {
     const attributionCache = new Map<string, Awaited<ReturnType<typeof resolvePaymentAttribution>>>();
     const ledgerResults: LedgerResult[] = [];
     const ledgerActor = resolveActor(req);
+    // Returned to the caller so a received material order can link to its activity (vendor plan step 19)
+    const createdActivityIds: string[] = [];
 
     for (const item of materialItems) {
       const {
@@ -993,6 +995,7 @@ export const POST = async (req: NextRequest) => {
           
           const materialActivity = new MaterialActivity(materialActivityPayload);
           await materialActivity.save();
+          createdActivityIds.push(String(materialActivity._id));
           
           console.log(`✅ MaterialActivity created: ${materialActivity._id}`);
           
@@ -1095,7 +1098,7 @@ export const POST = async (req: NextRequest) => {
     }
 
     return NextResponse.json(
-      { success: true, results, partnershipLedger: combineLedgerResults(ledgerResults) },
+      { success: true, results, partnershipLedger: combineLedgerResults(ledgerResults), activityIds: createdActivityIds },
       { status: 200 }
     );
   } catch (error: unknown) {

@@ -1,4 +1,5 @@
 import { Document, Model, model, models, Schema } from "mongoose";
+import { bumpMarketplaceOnWrite } from "@/lib/services/marketplaceCache";
 
 // A shop that sells construction material to builders (Xsite-Vendor-Plan.md, step 2).
 // The login itself is a LoginUser with userType "vendor" and the same email; this
@@ -46,6 +47,12 @@ export interface IVendor extends Document {
   ratingAvg: number;
   ratingCount: number;
   reportCount: number;
+  /** Short number in order numbers (VND-0042-…), given on the first order (step 15) */
+  code?: number;
+  /** Set when 3+ builders report the shop: hidden from builders until the super-admin reviews it (step 25) */
+  reportHoldAt?: Date;
+  /** Reports before this were reviewed by the super-admin and no longer count */
+  reportsClearedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -126,6 +133,9 @@ const VendorSchema = new Schema<IVendor>(
     ratingAvg: { type: Number, default: 0, min: 0, max: 5 },
     ratingCount: { type: Number, default: 0, min: 0 },
     reportCount: { type: Number, default: 0, min: 0 },
+    code: { type: Number, min: 1 },
+    reportHoldAt: { type: Date },
+    reportsClearedAt: { type: Date },
   },
   { timestamps: true }
 );
@@ -135,12 +145,17 @@ VendorSchema.index(
   { gstin: 1 },
   { unique: true, partialFilterExpression: { gstin: { $type: "string" } } }
 );
+// Each vendor code is used once (set by ensureVendorCode)
+VendorSchema.index({ code: 1 }, { unique: true, partialFilterExpression: { code: { $type: "number" } } });
 // Builders find vendors by distance from the project site (step 16)
 VendorSchema.index({ location: "2dsphere" });
 // Super-admin list and city fallback search
 VendorSchema.index({ status: 1, "address.city": 1 });
 
 // Safe model registration to prevent re-registration during redeployment
+// Builders' marketplace searches are cached; any change here makes them stale (step 16)
+bumpMarketplaceOnWrite(VendorSchema);
+
 let Vendor: Model<IVendor>;
 try {
   Vendor = (models.Vendor as Model<IVendor>) || model<IVendor>("Vendor", VendorSchema);

@@ -34,7 +34,7 @@ function validatePushTokenInput(data: any): { success: boolean; errors?: string[
   }
   
   // Validate userType
-  if (!data.userType || !['admin', 'staff', 'client'].includes(data.userType)) {
+  if (!data.userType || !['admin', 'staff', 'client', 'vendor'].includes(data.userType)) {
     errors.push('Invalid user type');
   }
   
@@ -152,6 +152,15 @@ export const POST = async (req: NextRequest) => {
     securityLog(req, `Push token registration attempt for user ${userId}`, 'INFO');
 
     // Security: Encrypt token before storing
+    // A shop's order alerts go to its phones only: a vendor registers for itself
+    // (Xsite-Vendor-Plan.md step 23)
+    if (userType === 'vendor' && (session.kind !== 'user' || !session.vendorId || session.vendorId !== String(userId))) {
+      return errorResponse("You can register notifications only for your own shop", 403);
+    }
+    if (userType !== 'vendor' && session.kind === 'user' && session.vendorId) {
+      return errorResponse("Shops register with userType vendor", 400);
+    }
+
     const encryptedToken = encryptToken(token);
 
     // ✅ NEW: Get clientId from user data based on userType

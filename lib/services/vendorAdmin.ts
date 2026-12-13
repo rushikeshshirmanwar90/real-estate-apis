@@ -13,12 +13,12 @@ import { VendorAccountEmail, VendorLiveDigestEmail, type LiveVendorRow } from "@
 // and stop bad ones: list, suspend, reactivate, and a daily list of new live shops.
 
 const LIST_FIELDS =
-  "shopName ownerName email phone gstin address.city address.state status createdAt liveAt suspendedAt suspendedReason ratingAvg ratingCount reportCount";
+  "shopName ownerName email phone gstin address.city address.state status createdAt liveAt suspendedAt suspendedReason ratingAvg ratingCount reportCount reportHoldAt";
 
 type ListedVendor = Pick<
   IVendor,
   | "shopName" | "ownerName" | "email" | "phone" | "gstin" | "status" | "createdAt" | "liveAt"
-  | "suspendedAt" | "suspendedReason" | "ratingAvg" | "ratingCount" | "reportCount"
+  | "suspendedAt" | "suspendedReason" | "ratingAvg" | "ratingCount" | "reportCount" | "reportHoldAt"
 > & { _id: unknown; address?: { city?: string; state?: string } };
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -48,6 +48,8 @@ export const toVendorRow = (v: ListedVendor) => ({
   ratingAvg: v.ratingAvg ?? 0,
   ratingCount: v.ratingCount ?? 0,
   reportCount: v.reportCount ?? 0,
+  // Hidden from builders after 3 reports until cleared or suspended (step 25)
+  reportHold: !!v.reportHoldAt,
   // Orders arrive in plan step 15; null = not tracked yet
   orderCount: null as number | null,
 });

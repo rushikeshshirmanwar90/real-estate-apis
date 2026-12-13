@@ -363,8 +363,19 @@ export const PUT = async (
     const currentAssignedStaff = currentProjectDoc.assignedStaff || [];
     const newAssignedStaff = body.assignedStaff || [];
 
-    // Prepare update data
-    const updateData = { ...body };
+    // A project can't be moved to another company: clientId may only repeat the current one
+    if (body.clientId !== undefined && String(body.clientId) !== String(currentProjectDoc.clientId)) {
+      return errorResponse("A project can't be moved to another company", 403);
+    }
+
+    // Prepare update data: never the id, owner or timestamps, and no operator or dotted keys
+    const PROTECTED_FIELDS = new Set(["_id", "clientId", "createdAt", "updatedAt", "__v"]);
+    const updateData = Object.fromEntries(
+      Object.entries(body).filter(([key]) => !PROTECTED_FIELDS.has(key) && !key.startsWith("$") && !key.includes("."))
+    );
+    if (Object.keys(updateData).length === 0) {
+      return errorResponse("No update data provided", 400);
+    }
     // MongoDB will automatically convert string IDs to ObjectIds
 
     // Update the project

@@ -74,6 +74,12 @@ export const tryGoLive = async (
   }
 
   logger.info("Vendor went live", { vendorId: String(vendor._id), email: vendor.email });
+
+  // Builders who invited this shop get it as a favourite (plan step 14). Loaded
+  // here, not at the top, because vendorLinks itself uses this module.
+  const { claimInvitesForVendor } = await import("@/lib/services/vendorLinks");
+  await claimInvitesForVendor({ _id: vendor._id, email: vendor.email, phone: (vendor as { phone?: string }).phone });
+
   return { status: "active", wentLive: true };
 };
 

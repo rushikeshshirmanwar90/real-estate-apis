@@ -8,6 +8,8 @@ export const STAFF_PERMISSIONS = [
   "addEquipmentCost",
   "contractor",
   "generateReport",
+  // Place material orders without an admin's approval (vendor plan step 24)
+  "placeOrders",
 ];
 
 const ClientAssignmentSchema = new Schema(

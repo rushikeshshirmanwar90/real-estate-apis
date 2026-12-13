@@ -20,7 +20,13 @@ export type VendorField =
   | "address.pincode"
   | "location"
   | "categories"
-  | "deliveryRadiusKm";
+  | "deliveryRadiusKm"
+  | "minOrderValue"
+  | "deliveryCharge"
+  | "upiId"
+  | "bank.name"
+  | "bank.account"
+  | "bank.ifsc";
 
 export interface VendorDetailsInput {
   shopName?: unknown;
@@ -31,6 +37,11 @@ export interface VendorDetailsInput {
   location?: { latitude?: unknown; longitude?: unknown } | null;
   categories?: unknown;
   deliveryRadiusKm?: unknown;
+  /** Paise. Edits only (plan step 13), like the three below. */
+  minOrderValue?: unknown;
+  deliveryCharge?: unknown;
+  upiId?: unknown;
+  bank?: { name?: unknown; account?: unknown; ifsc?: unknown } | null;
 }
 
 export interface VendorDetails {
@@ -43,6 +54,13 @@ export interface VendorDetails {
   location: { type: "Point"; coordinates: [number, number] };
   categories: string[];
   deliveryRadiusKm: number;
+  /** paise; 0 = none */
+  minOrderValue?: number;
+  /** paise; 0 = free delivery */
+  deliveryCharge?: number;
+  /** null (edits only) = remove the saved one */
+  upiId?: string | null;
+  bank?: { name: string; account: string; ifsc: string } | null;
 }
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; field: VendorField; message: string };
@@ -152,6 +170,40 @@ export function parseVendorDetails(
         return fail("deliveryRadiusKm", "Delivery radius must be between 1 and 200 km");
       }
       out.deliveryRadiusKm = Math.round(radius);
+    }
+  }
+
+  // Order settings and payment details (plan step 13): only checked when sent
+  const MAX_PAISE = 10_000_000_00; // ₹1 crore
+  for (const key of ["minOrderValue", "deliveryCharge"] as const) {
+    if (!has(body, key)) continue;
+    const given = body[key];
+    const paise = given === null || given === "" ? 0 : toNumber(given);
+    if (paise === null || !Number.isInteger(paise) || paise < 0 || paise > MAX_PAISE) {
+      return fail(key, key === "minOrderValue" ? "Minimum order must be an amount in rupees, 0 or more" : "Delivery charge must be an amount in rupees, 0 or more");
+    }
+    out[key] = paise;
+  }
+
+  if (has(body, "upiId")) {
+    const upi = typeof body.upiId === "string" ? body.upiId.trim().toLowerCase() : "";
+    if (!upi) out.upiId = null;
+    else if (!/^[a-z0-9._-]{2,256}@[a-z][a-z0-9]{1,63}$/.test(upi)) return fail("upiId", "Enter a UPI ID like shopname@okhdfcbank");
+    else out.upiId = upi;
+  }
+
+  if (has(body, "bank")) {
+    const bank = body.bank && typeof body.bank === "object" ? body.bank : null;
+    const name = cleanText(bank?.name, 80);
+    const account = String(bank?.account ?? "").replace(/\s/g, "");
+    const ifsc = String(bank?.ifsc ?? "").replace(/\s/g, "").toUpperCase();
+    if (!name && !account && !ifsc) {
+      out.bank = null;
+    } else {
+      if (!name) return fail("bank.name", "Enter the account holder or bank name");
+      if (!/^\d{9,18}$/.test(account)) return fail("bank.account", "Account number must be 9 to 18 digits");
+      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) return fail("bank.ifsc", "Enter the 11-character IFSC, like HDFC0001234");
+      out.bank = { name, account, ifsc };
     }
   }
 

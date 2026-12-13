@@ -1,18 +1,22 @@
 import { NextRequest } from "next/server";
 import { authErrorResponse, getSession, superAdminOnlyError } from "@/lib/auth/session";
 import { setVendorSuspension } from "@/lib/services/vendorAdmin";
+import { clearVendorReports } from "@/lib/services/vendorTrust";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { logger } from "@/lib/utils/logger";
 import { isValidObjectId, sanitizeInput } from "@/lib/utils/validation";
 
 /**
- * PATCH /api/super-admin/vendors/[id]  { action: "suspend" | "reactivate", reason }
+ * PATCH /api/super-admin/vendors/[id]  { action: "suspend" | "reactivate" | "clear_reports", reason }
  * (Xsite-Vendor-Plan.md step 7) Super-admin only.
  *
  * suspend:    reason required. The shop is hidden from builders, the vendor is
  *             signed out everywhere and can't log in, and is emailed the reason.
  * reactivate: the vendor can log in again and goes straight back to live if the
  *             email and GSTIN are still valid; emailed either way.
+ * clear_reports: (step 25) the reports were checked and found unfounded: a shop
+ *             hidden after 3 reports shows to builders again, and only new
+ *             reports count toward hiding it next time.
  */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   let session;
@@ -35,8 +39,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 
   const action = body?.action;
+  if (action === "clear_reports") {
+    try {
+      const vendor = await clearVendorReports(id);
+      if (!vendor) return errorResponse("Vendor not found", 404);
+      logger.info("Vendor reports cleared by super-admin", { vendorId: id });
+      return successResponse({ _id: id, reportHold: false }, "Reports cleared. The shop shows to builders again.");
+    } catch (error) {
+      return errorResponse("Failed to clear the reports", 500, error);
+    }
+  }
   if (action !== "suspend" && action !== "reactivate") {
-    return errorResponse('action must be "suspend" or "reactivate"', 400);
+    return errorResponse('action must be "suspend", "reactivate" or "clear_reports"', 400);
   }
   const reason = typeof body.reason === "string" ? sanitizeInput(body.reason).replace(/\s+/g, " ").slice(0, 500) : "";
   if (action === "suspend" && reason.length < 3) {
