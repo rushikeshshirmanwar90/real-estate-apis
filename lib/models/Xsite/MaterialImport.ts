@@ -1,11 +1,22 @@
 import { model, models, Schema, Model } from "mongoose";
 
+// A stock entry the import added, as it was stored. Undo is refused once any of
+// these values changed (used, moved, edited or paid). Imports saved before
+// Step 3A have only id and qnt.
 const StockSchema = new Schema(
   {
     id: { type: String, required: true },
     qnt: { type: Number, required: true },
+    name: { type: String, required: false },
+    unit: { type: String, required: false },
+    specs: { type: Schema.Types.Mixed, required: false },
+    perUnitCost: { type: Number, required: false },
+    totalCost: { type: Number, required: false },
+    contractor_name: { type: String, required: false },
+    paymentStatus: { type: String, required: false },
+    amountPaid: { type: Number, required: false },
   },
-  { _id: false }
+  { _id: false, minimize: false }
 );
 
 // One record per Excel material import done from the super-admin panel.
