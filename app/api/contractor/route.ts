@@ -306,6 +306,7 @@ export const POST = async (req: NextRequest) => {
 };
 
 const PAYMENT_TYPES = ["daily", "weekly", "monthly", "advance", "final"];
+const MAX_NOTES_LENGTH = 1000;
 
 // PATCH - Record payouts or update contractor status
 export const PATCH = async (req: NextRequest) => {
@@ -352,6 +353,26 @@ export const PATCH = async (req: NextRequest) => {
       if (!paymentType) {
         return errorResponse("Payment type is required", 400);
       }
+      // The payment is saved with one update that skips the schema's own
+      // checks, so every value is checked here first
+      if (!PAYMENT_TYPES.includes(paymentType)) {
+        return errorResponse(`Payment type must be one of: ${PAYMENT_TYPES.join(", ")}`, 400);
+      }
+      if (notes !== undefined && notes !== null && typeof notes !== "string") {
+        return errorResponse("Notes must be text", 400);
+      }
+      const cleanNotes = typeof notes === "string" ? notes.trim() : "";
+      if (cleanNotes.length > MAX_NOTES_LENGTH) {
+        return errorResponse(`Notes can be at most ${MAX_NOTES_LENGTH} characters`, 400);
+      }
+      let cleanPaymentDate = new Date();
+      if (paymentDate !== undefined && paymentDate !== null && paymentDate !== "") {
+        const parsed = typeof paymentDate === "string" || typeof paymentDate === "number" ? new Date(paymentDate) : new Date(NaN);
+        if (Number.isNaN(parsed.getTime())) {
+          return errorResponse("paymentDate must be a valid date", 400);
+        }
+        cleanPaymentDate = parsed;
+      }
 
       // Who paid, when the project has a partnership — checked before anything is written
       const attribution = await resolvePaymentAttribution(contractor.projectId, data.paidBy);
@@ -371,10 +392,6 @@ export const PATCH = async (req: NextRequest) => {
         commitmentDate = parsed;
       }
 
-      if (!PAYMENT_TYPES.includes(paymentType)) {
-        return errorResponse(`Payment type must be one of: ${PAYMENT_TYPES.join(", ")}`, 400);
-      }
-
       // One write that adds the payment and works out totalPaid from all the
       // payments stored at that moment, so a payment saved at the same moment
       // is never lost (problem 5). A final payment completes the contract.
@@ -382,8 +399,8 @@ export const PATCH = async (req: NextRequest) => {
         _id: new Types.ObjectId(),
         amount: Number(amount),
         paymentType,
-        notes: notes || "",
-        paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
+        notes: cleanNotes,
+        paymentDate: cleanPaymentDate,
       };
       const saved = await ContractorModel.findOneAndUpdate(
         { _id: contractor._id },
@@ -420,8 +437,8 @@ export const PATCH = async (req: NextRequest) => {
             // Deleting the contract voids every payment made on it
             sourceIds: [contractor._id, recordedPayment?._id],
             label: `${staffName} — ${contractor.contractType}`,
-            description: notes || `${paymentType.charAt(0).toUpperCase()}${paymentType.slice(1)} payment`,
-            date: paymentDate ? new Date(paymentDate) : undefined,
+            description: cleanNotes || `${paymentType.charAt(0).toUpperCase()}${paymentType.slice(1)} payment`,
+            date: cleanPaymentDate,
           }],
           resolveActor(req, data)
         );

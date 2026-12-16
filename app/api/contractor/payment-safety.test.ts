@@ -81,3 +81,24 @@ it("the partnership ledger gets the payment once, linked to its own payment entr
     expect(payment?.amount).toBe(line.amount);
   }
 });
+
+describe("wrong values are refused before anything is saved", () => {
+  it.each([
+    ["a date that isn't a date", { paymentDate: "someday" }],
+    ["notes that aren't text", { notes: { $where: "1" } }],
+    ["notes longer than 1,000 characters", { notes: "x".repeat(1001) }],
+    ["an unknown payment type", { paymentType: "bonus" }],
+    ["no payment type", { paymentType: undefined }],
+  ])("%s gets 400", async (_label, extra) => {
+    const res = await payContractor(1000, extra);
+    expect(res.status).toBe(400);
+    expect(await readContract()).toMatchObject({ totalPaid: 0, payments: [] });
+  });
+
+  it("accepts a real date and plain notes, and stores them (notes trimmed)", async () => {
+    const res = await payContractor(1000, { paymentDate: "2026-12-10", notes: "  Slab payment " });
+    expect(res.status).toBe(200);
+    const contract: any = await readContract();
+    expect(contract.payments[0]).toMatchObject({ amount: 1000, notes: "Slab payment", paymentDate: new Date("2026-12-10") });
+  });
+});
