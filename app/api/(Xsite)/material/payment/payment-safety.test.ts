@@ -20,8 +20,8 @@ jest.mock("@/lib/services/notificationService", () => ({
 import mongoose, { Types } from "mongoose";
 import { POST as pay } from "./route";
 import { POST as buy, PATCH as edit, DELETE as remove } from "../route";
-import { clearTestDatabase, holdReadsUntilAll, startTestDatabase, stopTestDatabase } from "@/lib/testing/replSetDb";
-import { COMPANY, SITE_A, call, readBatch, seedProject } from "@/lib/testing/materialHarness";
+import { clearTestDatabase, holdReadsUntilAll, pauseAfterRead, startTestDatabase, stopTestDatabase } from "@/lib/testing/replSetDb";
+import { COMPANY, SITE_A, call, readBatch, readProject, seedProject } from "@/lib/testing/materialHarness";
 
 jest.setTimeout(60_000);
 
@@ -120,6 +120,56 @@ describe("a payment at the same moment as another change loses nothing", () => {
     expect(await readBatch(SITE_A, CEMENT)).toMatchObject({
       totalCost: 36000, amountPaid: 35000, paymentStatus: "partial",
     });
+  });
+
+  // The worst order every time: the other change reads, the payment is saved,
+  // then the other change writes from what it read
+  const payWhilePaused = async (nthRead: number, other: () => Promise<{ status: number; body: any }>) => {
+    const paused = pauseAfterRead("Projects", nthRead);
+    const otherDone = other();
+    await paused.reached;
+    const paid = await payFor(CEMENT, 10000);
+    paused.open();
+    return [paid, await otherDone] as const;
+  };
+
+  // POST reads the project once to check it, then again for the merge itself
+  it.each([1, 2])("…when a merge writes after the payment was saved (paused after read %d)", async (nthRead) => {
+    await seedProject(SITE_A, { batches: [unpaidCement], spent: 35000 });
+    const [paid, bought] = await payWhilePaused(nthRead, () =>
+      call(buy, "POST", "/api/material", {
+        projectId: SITE_A, materialName: "Cement", unit: "bags", specs: {}, qnt: 50, perUnitCost: 350,
+        contractor_name: "Shree Traders", paymentStatus: "partial", amountPaid: 2000, commitmentDate: "2026-12-30",
+      })
+    );
+    expect(paid.status).toBe(200);
+    expect(bought.body.results[0]).toMatchObject({ success: true, action: "merged" });
+    expect(await readBatch(SITE_A, CEMENT)).toMatchObject({ qnt: 150, amountPaid: 12000, paymentStatus: "partial" });
+  });
+
+  it("…when an edit writes after the payment was saved", async () => {
+    await seedProject(SITE_A, { batches: [unpaidCement], spent: 35000 });
+    const [paid, edited] = await payWhilePaused(1, () =>
+      call(edit, "PATCH", `/api/material?projectId=${SITE_A}&materialId=${CEMENT}`, { perUnitCost: 100 })
+    );
+    expect(paid.status).toBe(200);
+    expect(edited.status).toBe(200);
+    expect(await readBatch(SITE_A, CEMENT)).toMatchObject({ totalCost: 10000, amountPaid: 10000, paymentStatus: "full" });
+  });
+
+  it("…when a delete of another batch writes after the payment was saved", async () => {
+    await seedProject(SITE_A, {
+      batches: [unpaidCement, { _id: SPARE, name: "Sand", unit: "brass", qnt: 2, perUnitCost: 5000 }],
+      spent: 45000,
+    });
+    const [paid, removed] = await payWhilePaused(1, () =>
+      call(remove, "DELETE", `/api/material?projectId=${SITE_A}&materialId=${SPARE}`)
+    );
+    expect(paid.status).toBe(200);
+    expect(removed.status).toBe(200);
+    expect(await readBatch(SITE_A, CEMENT)).toMatchObject({ amountPaid: 10000 });
+    expect(await readBatch(SITE_A, SPARE)).toBeNull();
+    expect((await readProject(SITE_A)).spent).toBe(35000);
   });
 
   it("…as the delete of another batch", async () => {

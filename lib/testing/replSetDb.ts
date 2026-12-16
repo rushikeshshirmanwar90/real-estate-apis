@@ -58,3 +58,36 @@ export function holdReadsUntilAll(modelName: string, count: number): () => void 
     QueryProto.exec = originalExec;
   };
 }
+
+/**
+ * Pauses one request right after its read: the `nth` read of a model's
+ * documents waits, after it has its result, until open() is called. Meanwhile
+ * another request can run to the end, so the paused one then writes from an
+ * old read. This forces the worst order of two requests every time.
+ */
+export function pauseAfterRead(modelName: string, nth = 1) {
+  const QueryProto = mongoose.Query.prototype as unknown as { exec: (...args: unknown[]) => Promise<unknown> };
+  const originalExec = QueryProto.exec;
+  let seen = 0;
+  let markReached: () => void = () => undefined;
+  let open: () => void = () => undefined;
+  const reached = new Promise<void>((resolve) => (markReached = resolve));
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  QueryProto.exec = async function (this: mongoose.Query<unknown, unknown>, ...args: unknown[]) {
+    const isRead = ["findOne", "find"].includes(this.op ?? "");
+    if (isRead && this.model?.modelName === modelName && ++seen === nth) {
+      const result = await originalExec.apply(this, args);
+      markReached();
+      await gate;
+      return result;
+    }
+    return originalExec.apply(this, args);
+  };
+  return {
+    reached,
+    open: () => {
+      QueryProto.exec = originalExec;
+      open();
+    },
+  };
+}
