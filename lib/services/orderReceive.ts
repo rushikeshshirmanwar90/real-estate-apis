@@ -7,6 +7,7 @@ import { Vendor } from "@/lib/models/Xsite/Vendor";
 import { notifyOrderEvent } from "@/lib/services/orderNotifications";
 import { accountName, isCompanyManager, type OrderResult, type ServiceError } from "@/lib/services/orderService";
 import { unitPriceWithGst } from "@/lib/services/orderTotals";
+import { asOrderReceipt } from "@/lib/services/orderBatches";
 import { orderMoney } from "@/lib/services/vendorPayments";
 import { recordReceivedOrder } from "@/lib/services/vendorLinks";
 import { roundQty } from "@/lib/services/vendorStock";
@@ -167,7 +168,8 @@ export async function receiveOrder(input: {
       ...(Array.isArray(body.materialImages) ? { materialImages: body.materialImages } : {}),
     }));
 
-    const added = await callAddStock(input.req, materialItems);
+    // The new batches are marked with this order inside the server (never from the request)
+    const added = await asOrderReceipt(order._id, () => callAddStock(input.req, materialItems));
     if (!added.ok) {
       await unlock();
       logger.error("Receiving an order: Add Stock failed", { orderId: String(order._id), status: added.status, message: added.message });

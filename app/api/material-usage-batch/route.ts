@@ -1,4 +1,5 @@
 import { checkValidClient, type Session } from "@/lib/auth";
+import { ordersOfBatches } from "@/lib/services/orderBatches";
 import { authErrorResponse, scopeAccessError } from "@/lib/auth/session";
 import connect from "@/lib/db";
 import { Projects } from "@/lib/models/Project";
@@ -399,14 +400,18 @@ export const POST = async (req: NextRequest | Request) => {
 
     // Clean up only the batches used here. A used-up batch with a payment status
     // stays (at 0), so its due can still be paid and its payments still read.
+    // A shop order's batch is never removed (R3): it is marked (orderId), or,
+    // received before the marker, listed on its order.
+    const fromOrders = await ordersOfBatches(batchIds.map((id) => ({ _id: id })));
     const cleanedProject = await Projects.findByIdAndUpdate(
       projectId,
       {
         $pull: {
           MaterialAvailable: {
-            _id: { $in: batchIds.map((id) => new Types.ObjectId(id)) },
+            _id: { $in: batchIds.filter((id) => !fromOrders.has(String(id))).map((id) => new Types.ObjectId(id)) },
             qnt: { $lte: 0 },
             paymentStatus: null,
+            orderId: null,
           },
         },
       },

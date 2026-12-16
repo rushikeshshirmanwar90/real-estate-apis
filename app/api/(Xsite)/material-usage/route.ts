@@ -1,4 +1,5 @@
 import { checkValidClient, type Session } from "@/lib/auth";
+import { ordersOfBatches } from "@/lib/services/orderBatches";
 import { authErrorResponse, projectAccessError, scopeAccessError } from "@/lib/auth/session";
 import { NextRequest, NextResponse } from "next/server";
 import connect from "@/lib/db";
@@ -509,15 +510,20 @@ export const POST = async (req: NextRequest) => {
 
     // Clean up only the batch used here. A used-up batch with a payment status
     // stays (at 0), so its due can still be paid and its payments still read.
-    const cleanedProject = await Projects.findByIdAndUpdate(
-      projectId,
-      {
-        $pull: {
-          MaterialAvailable: { _id: new Types.ObjectId(materialId), qnt: { $lte: 0 }, paymentStatus: null },
-        },
-      },
-      { new: true }
-    );
+    // A shop order's batch is never removed (R3): it is marked (orderId), or,
+    // received before the marker, listed on its order.
+    const fromOrder = (await ordersOfBatches([{ _id: materialId }])).has(String(materialId));
+    const cleanedProject = fromOrder
+      ? await Projects.findById(projectId)
+      : await Projects.findByIdAndUpdate(
+          projectId,
+          {
+            $pull: {
+              MaterialAvailable: { _id: new Types.ObjectId(materialId), qnt: { $lte: 0 }, paymentStatus: null, orderId: null },
+            },
+          },
+          { new: true }
+        );
 
     console.log('✅ Cleaned up the used batch if it is finished and untracked');
 

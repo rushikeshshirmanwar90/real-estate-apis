@@ -23,6 +23,9 @@ export interface StockBatch {
   paymentStatus?: PaymentStatus | null;
   amountPaid?: number | null;
   billAmount?: number | null;
+  /** The shop order it was received from (lib/services/orderBatches.ts) */
+  orderId?: unknown;
+  orderPaymentRef?: string | null;
 }
 
 /** A batch as it is stored, with whatever other fields it carries */

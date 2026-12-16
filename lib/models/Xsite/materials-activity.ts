@@ -170,6 +170,20 @@ export const MaterialSchema = new Schema(
       required: false,
     },
 
+    // The shop order this batch was received from. Set only by the server while
+    // receiving (lib/services/orderBatches.ts); never taken from a request.
+    orderId: {
+      type: Schema.Types.ObjectId,
+      required: false,
+    },
+    // Id of the last site payment that also went to the batch's order, so a
+    // payment half-saved by a server stop is finished exactly once
+    // (lib/services/orderSiteSync.ts)
+    orderPaymentRef: {
+      type: String,
+      required: false,
+    },
+
     addedAt: {
       type: Date,
       default: Date.now,

@@ -1,4 +1,5 @@
 import { projectAccessError, scopeAccessError } from "@/lib/auth/session";
+import { orderOfBatch } from "@/lib/services/orderBatches";
 import connect from "@/lib/db";
 import { Projects } from "@/lib/models/Project";
 import { NextRequest, NextResponse } from "next/server";
@@ -146,7 +147,9 @@ export const POST = async (req: NextRequest | Request) => {
         const newTotalCost = Math.max(0, oldTotalCost - transferCost);
         // A batch moved out entirely is kept at 0 when it has a payment status
         // (its due and payments stay readable, rule E); an untracked one is removed.
-        const removeBatch = Number(source.qnt) - qty <= 0 && source.paymentStatus == null;
+        // A shop order's batch is never removed either (R3).
+        const removeBatch =
+          Number(source.qnt) - qty <= 0 && source.paymentStatus == null && !(await orderOfBatch(source));
         const sourceFilter = {
           _id: fromProject._id,
           MaterialAvailable: { $elemMatch: unchangedSince(source, BATCH_STATE_FIELDS) },

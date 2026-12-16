@@ -1,4 +1,5 @@
 import { clientAccessError, projectAccessError, scopeAccessError } from "@/lib/auth/session";
+import { orderLabel, orderOfBatch, ordersOfBatches, receivingOrderId } from "@/lib/services/orderBatches";
 import connect from "@/lib/db";
 import { Projects } from "@/lib/models/Project";
 import { MaterialActivity } from "@/lib/models/Xsite/materials-activity";
@@ -688,7 +689,7 @@ export const POST = async (req: NextRequest) => {
           mergeOutcome = await retryOnConflict<MergeAttempt>(async () => {
             if (!mergeIfExists) return { kind: "create" };
             const fresh = (await Projects.findById(projectId).select("MaterialAvailable").lean()) as StoredProject | null;
-            const existing = (fresh?.MaterialAvailable || []).find(
+            const candidates = (fresh?.MaterialAvailable || []).filter(
               (m) =>
                 m.name === materialName &&
                 m.unit === unit &&
@@ -698,6 +699,9 @@ export const POST = async (req: NextRequest) => {
                 !isUsedUp(m) &&
                 !hasMovedStock(m)
             );
+            // A shop order's batch is its bill: a matching purchase becomes a new batch (R3)
+            const fromOrders = candidates.length ? await ordersOfBatches(candidates) : new Map();
+            const existing = candidates.find((m) => !fromOrders.has(String(m._id)));
             if (!existing) return { kind: "create" };
 
             const newQnt = Number(existing.qnt || 0) + qnt;
@@ -832,6 +836,8 @@ export const POST = async (req: NextRequest) => {
           perUnitCost:   Number(perUnitCost),
           totalCost:     Number(totalCost),
           contractor_name: contractor_name || undefined,
+          // Set only while the server receives a shop order (never from the request)
+          ...(receivingOrderId() ? { orderId: receivingOrderId() } : {}),
           // Only record payment when the caller sent it; otherwise leave undefined.
           ...(hasPaymentInfo
             ? {
@@ -1233,6 +1239,17 @@ export const PATCH = async (req: NextRequest) => {
         // Rule B: stock moved to or from another site keeps its bill as it is
         if (hasMovedStock(target)) return answer({ success: false, message: movedMessage(target) }, 409);
 
+        // A shop order's batch: its quantity and price are the order's bill (R3)
+        if (qnt !== undefined || perUnitCost !== undefined) {
+          const ref = await orderOfBatch(target);
+          if (ref) {
+            return answer(
+              { success: false, message: `This stock came from ${orderLabel(ref)}, so its quantity and price come from the order and can't be edited here.` },
+              409
+            );
+          }
+        }
+
         // ── Unused guard: block editing if this material has already been used ──
         // Usage entries match imported entries by name + unit (no batch _id reference)
         const hasBeenUsed = ((project.MaterialUsed || []) as MaterialSubdoc[]).some(
@@ -1381,6 +1398,15 @@ export const DELETE = async (req: NextRequest) => {
 
         const target = (project.MaterialAvailable || []).find((m) => String(m._id) === materialId);
         if (!target) return answer({ success: false, message: "Material not found" }, 404);
+
+        // A shop order's batch is never deleted: the order's payments are compared with it (R3)
+        const ref = await orderOfBatch(target);
+        if (ref) {
+          return answer(
+            { success: false, message: `This stock came from ${orderLabel(ref)}, so it can't be deleted: its bill and payments stay with the order.` },
+            409
+          );
+        }
 
         // Rule F: a due on stock that was partly used or moved can't be deleted away
         const due = dueOf(target);

@@ -1,4 +1,5 @@
 import { checkValidClient, type Session } from "@/lib/auth";
+import { orderLabel, orderOfBatch } from "@/lib/services/orderBatches";
 import { authErrorResponse, clientAccessError } from "@/lib/auth/session";
 import connect from "@/lib/db";
 import { Projects } from "@/lib/models/Project";
@@ -257,6 +258,11 @@ export async function POST(request: NextRequest) {
                 // Rule B: stock moved to or from another site keeps its bill as it is
                 if (hasMovedStock(material)) {
                     return refuse(movedMessage(material), 409);
+                }
+                // A shop order's batch is its bill: new stock never goes into it (R3)
+                const fromOrder = await orderOfBatch(material);
+                if (fromOrder) {
+                    return refuse(`This stock came from ${orderLabel(fromOrder)}. Add the new purchase as a new material.`, 409);
                 }
 
                 const attribution = await resolvePaymentAttribution(project._id, paidBy);
