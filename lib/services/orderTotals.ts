@@ -62,3 +62,6 @@ export function belowMinimumBy(totals: Pick<IOrderTotals, "subtotal" | "gst">, m
   const goods = totals.subtotal + totals.gst;
   return minOrderValue > 0 && goods < minOrderValue ? minOrderValue - goods : 0;
 }
+
+/** Paise per unit including GST */
+export const unitPriceWithGst = (priceAtOrder: number, gstRate: number) => Math.round((priceAtOrder * (100 + gstRate)) / 100);

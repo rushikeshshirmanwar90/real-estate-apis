@@ -1,4 +1,5 @@
-import { Document, Model, model, models, Schema, Types } from "mongoose";
+import { Document, Model, Schema, Types } from "mongoose";
+import { freshModel } from "@/lib/models/freshModel";
 
 // Every change to a vendor product's stock, newest last (Xsite-Vendor-Plan.md, step 8).
 // Written only by lib/services/vendorStock.ts, in the same transaction as the change.
@@ -20,6 +21,8 @@ export interface IStockMovement extends Document {
   balanceAfter: number;
   reservedAfter: number;
   refOrderId?: Types.ObjectId;
+  /** inward only: what the shop paid per unit for this lot, in paise */
+  unitCost?: number;
   note?: string;
   /** LoginUser _id of whoever made the change */
   byUserId?: Types.ObjectId;
@@ -38,6 +41,7 @@ const StockMovementSchema = new Schema<IStockMovement>({
   balanceAfter: { type: Number, required: true, min: 0 },
   reservedAfter: { type: Number, required: true, min: 0 },
   refOrderId: { type: Schema.Types.ObjectId, ref: "MaterialOrder" },
+  unitCost: { type: Number, min: 0 },
   note: { type: String, trim: true, maxlength: 300 },
   byUserId: { type: Schema.Types.ObjectId, ref: "LoginUser" },
   at: { type: Date, default: Date.now, required: true },
@@ -46,12 +50,6 @@ const StockMovementSchema = new Schema<IStockMovement>({
 // A product's history, newest first
 StockMovementSchema.index({ vendorId: 1, productId: 1, at: -1 });
 
-let StockMovement: Model<IStockMovement>;
-try {
-  StockMovement =
-    (models.StockMovement as Model<IStockMovement>) || model<IStockMovement>("StockMovement", StockMovementSchema);
-} catch {
-  StockMovement = model<IStockMovement>("StockMovement", StockMovementSchema);
-}
+const StockMovement: Model<IStockMovement> = freshModel<IStockMovement>("StockMovement", StockMovementSchema);
 
 export { StockMovement };

@@ -91,7 +91,7 @@ beforeEach(() => {
 });
 
 describe("GET /api/vendor/me", () => {
-  it("returns the signed-in vendor's shop with what is still needed to go live", async () => {
+  it("returns the signed-in vendor's shop, taking a shop still in setup live (no GSTIN needed)", async () => {
     const { status, body } = await call(GET);
     expect(status).toBe(200);
     expect(body.data).toMatchObject({
@@ -102,10 +102,12 @@ describe("GET /api/vendor/me", () => {
       shopName: "Shree Cement Traders",
       phoneNumber: "9876543210",
       location: { latitude: 19.15, longitude: 77.3 },
-      status: "setup",
-      goLiveBlocker: "Add your GSTIN to go live",
+      status: "active",
+      goLiveBlocker: null,
+      emailVerified: true,
       clientId: null,
     });
+    expect(body.data.liveAt).toBeTruthy();
   });
 
   it("is refused to everyone who isn't a vendor", async () => {

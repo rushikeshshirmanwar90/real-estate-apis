@@ -10,16 +10,18 @@ const loginUsers: Record<string, any> = {};
 const vendors: Record<string, any> = {};
 const chain = (value: unknown) => ({ select: () => chain(value), lean: async () => value });
 
+// Same rule as the real tryGoLive: live once nothing blocks it (the GSTIN is optional)
+const goLive = (v: any) => {
+  const { goLiveBlocker } = jest.requireActual("@/lib/services/vendorService");
+  if (v?.status === "setup" && !goLiveBlocker(v)) v.status = "active";
+  return { status: v?.status ?? null, wentLive: v?.status === "active" };
+};
 const markVendorEmailVerified = jest.fn(async (email: string) => {
   const v = Object.values(vendors).find((x: any) => x.email === email);
   if (v) v.emailVerifiedAt = new Date();
-  return { status: v?.status ?? null, wentLive: false };
+  return goLive(v);
 });
-const tryGoLive = jest.fn(async (id: string) => {
-  const v = vendors[String(id)];
-  if (v?.status === "setup" && v.emailVerifiedAt && v.gstin) v.status = "active";
-  return { status: v?.status ?? null, wentLive: v?.status === "active" };
-});
+const tryGoLive = jest.fn(async (id: string) => goLive(vendors[String(id)]));
 
 // Invites are claimed on go-live (step 14); tested in vendorLinks.test.ts
 jest.mock("@/lib/services/vendorLinks", () => ({ claimInvitesForVendor: jest.fn(async () => 0) }));
@@ -117,12 +119,19 @@ describe("POST /api/login for a vendor", () => {
     expect(tryGoLive).not.toHaveBeenCalled(); // already live
   });
 
-  it("lets a vendor in setup log in and says what is missing", async () => {
+  it("takes a vendor in setup live at login, without a GSTIN", async () => {
     const email = addVendor({ emailVerifiedAt: new Date() });
     const { status, body } = await login(email);
     expect(status).toBe(200);
-    expect(body.data.user).toMatchObject({ status: "setup", goLiveBlocker: "Add your GSTIN to go live" });
+    expect(body.data.user).toMatchObject({ status: "active", goLiveBlocker: null });
     expect(tryGoLive).toHaveBeenCalledWith(VENDOR_ID);
+  });
+
+  it("keeps a shop in setup when the GSTIN it saved is wrong, and says so", async () => {
+    const email = addVendor({ emailVerifiedAt: new Date(), gstin: "27AAPFU0939F1ZX" });
+    const { body } = await login(email);
+    expect(body.data.user.status).toBe("setup");
+    expect(body.data.user.goLiveBlocker).toBeTruthy();
   });
 
   it("goes live at login if a valid GSTIN was saved but going live was missed", async () => {
@@ -136,7 +145,7 @@ describe("POST /api/login for a vendor", () => {
     const { status, body } = await login(email);
     expect(status).toBe(200);
     expect(markVendorEmailVerified).toHaveBeenCalledWith(email);
-    expect(body.data.user.goLiveBlocker).toBe("Add your GSTIN to go live");
+    expect(body.data.user).toMatchObject({ status: "active", goLiveBlocker: null });
   });
 
   it("refuses a suspended vendor and shows the reason", async () => {

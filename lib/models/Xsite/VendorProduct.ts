@@ -1,5 +1,6 @@
-import { Document, Model, model, models, Schema, Types } from "mongoose";
+import { Document, Model, Schema, Types } from "mongoose";
 import { bumpMarketplaceOnWrite } from "@/lib/services/marketplaceCache";
+import { freshModel } from "@/lib/models/freshModel";
 
 // One item a vendor sells, with its stock (Xsite-Vendor-Plan.md, step 8).
 //
@@ -58,6 +59,11 @@ export interface IVendorProduct extends Document {
     inclGst: boolean;
     asOf?: Date;
   };
+  /**
+   * What the shop pays its supplier per unit, in paise (its last stock-in). Only
+   * the shop sees it, to know its margin; builders only ever see `price`.
+   */
+  purchasePrice?: { amount?: number; asOf?: Date };
   qtyOnHand: number;
   qtyReserved: number;
   reorderLevel: number;
@@ -109,6 +115,10 @@ const VendorProductSchema = new Schema<IVendorProduct>(
       inclGst: { type: Boolean, default: false },
       asOf: { type: Date },
     },
+    purchasePrice: {
+      amount: { type: Number, validate: isWholePaise },
+      asOf: { type: Date },
+    },
 
     qtyOnHand: quantity,
     qtyReserved: quantity,
@@ -151,12 +161,7 @@ VendorProductSchema.index(
 // Builders' marketplace searches are cached; any change here makes them stale (step 16)
 bumpMarketplaceOnWrite(VendorProductSchema);
 
-let VendorProduct: Model<IVendorProduct>;
-try {
-  VendorProduct =
-    (models.VendorProduct as Model<IVendorProduct>) || model<IVendorProduct>("VendorProduct", VendorProductSchema);
-} catch {
-  VendorProduct = model<IVendorProduct>("VendorProduct", VendorProductSchema);
-}
+// freshModel: a dev server that loaded the model before purchasePrice existed would drop it
+const VendorProduct: Model<IVendorProduct> = freshModel<IVendorProduct>("VendorProduct", VendorProductSchema);
 
 export { VendorProduct };

@@ -30,22 +30,29 @@ export const VENDOR_CATEGORIES = [
 
 type LeanVendor = Pick<IVendor, "email" | "status" | "gstin" | "address" | "emailVerifiedAt" | "liveAt"> & { _id: unknown };
 
-/** Why a vendor in "setup" isn't live yet, or null when nothing is missing. */
+/**
+ * Why a vendor in "setup" isn't live yet, or null when nothing is missing.
+ * A shop goes live the moment its owner logs in: a vendor can only have a
+ * password after verifying the email by OTP, so logging in proves the account.
+ * The GSTIN is optional. When one is saved it must still be valid; builders see
+ * a "GST registered" badge for it.
+ */
 export const goLiveBlocker = (vendor: {
   emailVerifiedAt?: Date | null;
   gstin?: string | null;
   address?: { state?: string } | null;
 }): string | null => {
   if (!vendor.emailVerifiedAt) return "Verify your email";
-  if (!vendor.gstin) return "Add your GSTIN to go live";
+  if (!vendor.gstin) return null;
   const check = checkGstin(vendor.gstin, vendor.address?.state);
   return check.ok ? null : check.reason;
 };
 
 /**
  * Plan decisions D2/D3: nobody reviews vendors. A vendor in "setup" goes live
- * ("active") as soon as the email is verified and a valid GSTIN is saved.
- * Run after the password is set, after every profile save, and at login.
+ * ("active") as soon as the email is verified, which logging in guarantees.
+ * Run after the password is set, at login, when the app reads the shop
+ * (GET /api/vendor/me) and after every profile save.
  * Never changes an active or suspended vendor. Safe to call any number of times.
  */
 export const tryGoLive = async (

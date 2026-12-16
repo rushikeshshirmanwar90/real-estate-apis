@@ -8,7 +8,9 @@ import { logger } from "@/lib/utils/logger";
 /**
  * GET /api/marketplace/vendors?projectId=&category=
  * Live shops that deliver to this project's site (Xsite-Vendor-Plan.md step 16):
- * favourites first, then nearest. Shops blocked by either side never appear.
+ * connected shops first, then favourites, then nearest; each says whether the
+ * builder is connected (only connected shops take orders). Shops blocked by either
+ * side never appear.
  * Without a pinned site it matches shops in the project's city (matchedBy "city");
  * with neither, 409 { code: "needs_location" } so the app asks to pin the site.
  */

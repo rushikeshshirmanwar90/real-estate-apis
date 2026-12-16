@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import connect from "@/lib/db";
 import { requireCompany } from "@/lib/auth/builderSession";
 import { listSuppliers } from "@/lib/services/vendorLinks";
+import { catchUpSitePayments } from "@/lib/services/vendorPayments";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { logger } from "@/lib/utils/logger";
 
@@ -17,6 +18,8 @@ export async function GET(req: NextRequest) {
 
   try {
     await connect();
+    // Payments made on the site's material page reach the shop's orders first (idempotent)
+    await catchUpSitePayments({ clientId: session.clientId });
     return successResponse(await listSuppliers(session.clientId), "Suppliers");
   } catch (error) {
     logger.error("GET /api/suppliers error", { error: error instanceof Error ? error.message : String(error) });

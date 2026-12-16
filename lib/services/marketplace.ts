@@ -2,13 +2,16 @@ import { Types, type Model } from "mongoose";
 import * as projectModels from "@/lib/models/Project";
 import { Vendor } from "@/lib/models/Xsite/Vendor";
 import { VendorLink } from "@/lib/models/Xsite/VendorLink";
+import { connectionOf, type ConnectionStatus } from "@/lib/services/vendorConnection";
 import { VendorProduct, type StockStatus } from "@/lib/models/Xsite/VendorProduct";
 import { escapeRegex, productSearchFilter } from "@/lib/services/productSearch";
 import { completedOrdersFor, isNewVendor } from "@/lib/services/vendorTrust";
 
-// The builder side of the open marketplace (Xsite-Vendor-Plan.md step 16, plan D1):
-// for one project site, every live vendor who delivers there, their products and
-// prices, and the same item compared across vendors.
+// The builder side of the marketplace (Xsite-Vendor-Plan.md step 16): for one
+// project site, the live vendors who deliver there plus every shop the builder is
+// connected with (a shop that accepted the builder's request takes its orders
+// for any site), their products and prices, and the same item compared across
+// vendors. Only connected shops' products can be ordered.
 //
 // Q5 (default): use the site's pinned location; if the project has none, match
 // vendors in the project's city. Q6 (default): builders see only In stock / Low /
@@ -53,6 +56,8 @@ export interface NearbyVendor {
   isNew: boolean;
   gstRegistered: boolean;
   completedOrders: number;
+  /** Only "connected" shops (they accepted the builder's request) can be ordered from */
+  connection: ConnectionStatus;
 }
 
 export interface MarketplaceProduct {
@@ -116,6 +121,7 @@ export const priceWithGst = (price: { amount: number; gstRate: number; inclGst: 
 
 type VendorRow = {
   _id: unknown;
+  location?: { coordinates?: [number, number] };
   shopName: string;
   address?: { city?: string };
   categories?: string[];
@@ -131,6 +137,7 @@ type VendorRow = {
 
 const VENDOR_FIELDS = {
   shopName: 1,
+  location: 1,
   "address.city": 1,
   categories: 1,
   deliveryRadiusKm: 1,
@@ -147,15 +154,32 @@ const VENDOR_FIELDS = {
  * Favourites first, then nearest. "needs_location" when the site has neither a
  * pin nor a city.
  */
+/** Straight-line km between two [lng, lat] points */
+const kmBetween = (a: [number, number], b: [number, number]) => {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b[1] - a[1]);
+  const dLng = rad(b[0] - a[0]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(h));
+};
+
 export async function nearbyVendors(
   site: ProjectSite,
   opts: { category?: string | null } = {}
-): Promise<{ ok: true; vendors: NearbyVendor[]; matchedBy: "distance" | "city" } | { ok: false; reason: "needs_location" }> {
+): Promise<{ ok: true; vendors: NearbyVendor[]; matchedBy: "distance" | "city" | "connected" } | { ok: false; reason: "needs_location" }> {
   const links = (await VendorLink.find({ clientId: new Types.ObjectId(site.clientId) })
-    .select("vendorId isFavourite blockedByClient blockedByVendor")
-    .lean()) as unknown as { vendorId: unknown; isFavourite?: boolean; blockedByClient?: boolean; blockedByVendor?: boolean }[];
+    .select("vendorId isFavourite blockedByClient blockedByVendor status source")
+    .lean()) as unknown as {
+    vendorId: unknown;
+    isFavourite?: boolean;
+    blockedByClient?: boolean;
+    blockedByVendor?: boolean;
+    status?: ConnectionStatus;
+    source?: string;
+  }[];
   const blocked = links.filter((l) => l.blockedByClient || l.blockedByVendor).map((l) => l.vendorId);
   const favourites = new Set(links.filter((l) => l.isFavourite).map((l) => String(l.vendorId)));
+  const connections = new Map(links.map((l) => [String(l.vendorId), connectionOf(l)]));
 
   // Shops on hold after builder reports are hidden until the super-admin reviews them (step 25)
   const filter: Record<string, unknown> = { status: "active", reportHoldAt: { $exists: false } };
@@ -163,7 +187,7 @@ export async function nearbyVendors(
   if (opts.category) filter.categories = opts.category;
 
   let rows: VendorRow[];
-  let matchedBy: "distance" | "city";
+  let matchedBy: "distance" | "city" | "connected";
   if (site.point) {
     matchedBy = "distance";
     rows = (await Vendor.aggregate([
@@ -188,8 +212,25 @@ export async function nearbyVendors(
       .limit(MAX_VENDORS)
       .lean()) as unknown as VendorRow[];
   } else {
-    return { ok: false, reason: "needs_location" };
+    // No pin and no city: only shops already connected with the builder
+    matchedBy = "connected";
+    rows = [];
   }
+
+  // Shops that accepted this builder take its orders for any site, even outside
+  // their delivery radius or city
+  const found = new Set(rows.map((v) => String(v._id)));
+  const connectedIds = [...connections].filter(([id, c]) => c === "connected" && !found.has(id)).map(([id]) => new Types.ObjectId(id));
+  if (connectedIds.length) {
+    const extra = (await Vendor.find({ ...filter, _id: { $in: connectedIds, ...(blocked.length ? { $nin: blocked } : {}) } })
+      .select(Object.keys(VENDOR_FIELDS).join(" "))
+      .lean()) as unknown as VendorRow[];
+    for (const v of extra) {
+      const coords = v.location?.coordinates;
+      rows.push({ ...v, ...(site.point && coords ? { distanceM: kmBetween(site.point, coords) * 1000 } : {}) });
+    }
+  }
+  if (matchedBy === "connected" && rows.length === 0) return { ok: false, reason: "needs_location" };
 
   const completed = await completedOrdersFor(rows.map((v) => String(v._id)));
   const vendors = rows.map((v) => ({
@@ -207,9 +248,12 @@ export async function nearbyVendors(
     isNew: isNewVendor(v.liveAt),
     gstRegistered: !!v.gstin,
     completedOrders: completed.get(String(v._id)) ?? 0,
+    connection: connections.get(String(v._id)) ?? ("none" as const),
   }));
+  // Connected shops first (they can be ordered from), then favourites, then nearest
   vendors.sort(
     (a, b) =>
+      Number(b.connection === "connected") - Number(a.connection === "connected") ||
       Number(b.isFavourite) - Number(a.isFavourite) ||
       (a.distanceKm ?? 0) - (b.distanceKm ?? 0) ||
       a.shopName.localeCompare(b.shopName)
@@ -268,14 +312,24 @@ const toMarketplaceProduct = (p: ProductRow, v: NearbyVendor): MarketplaceProduc
   isNew: v.isNew,
 });
 
-/** Active, priced products of these vendors. Unpriced products can't be ordered, so they're left out. */
-async function productsOf(vendors: NearbyVendor[], extra: Record<string, unknown>): Promise<MarketplaceProduct[]> {
+/** Shops the builder may order from: they accepted its request */
+export const orderableVendors = (vendors: NearbyVendor[]) => vendors.filter((v) => v.connection === "connected");
+
+/**
+ * Active, priced, in-stock products of these vendors' connected shops.
+ * Unpriced products can't be ordered, products of shops not connected yet
+ * can't either, and a product whose free stock is 0 is hidden until the shop
+ * adds stock: all three are left out.
+ */
+async function productsOf(all: NearbyVendor[], extra: Record<string, unknown>): Promise<MarketplaceProduct[]> {
+  const vendors = orderableVendors(all);
   if (vendors.length === 0) return [];
   const byId = new Map(vendors.map((v) => [v.vendorId, v]));
   const rows = (await VendorProduct.find({
     vendorId: { $in: vendors.map((v) => new Types.ObjectId(v.vendorId)) },
     isActive: true,
     "price.amount": { $type: "number" },
+    status: { $ne: "out" },
     ...extra,
   })
     .select(PRODUCT_FIELDS)
@@ -324,7 +378,7 @@ export async function searchProducts(
   };
 }
 
-/** The same master item from every nearby vendor: cheapest first, out-of-stock last. */
+/** The same master item from every nearby vendor that has it in stock: cheapest first. */
 export async function compareItem(vendors: NearbyVendor[], masterSku: string) {
   const offers = await productsOf(vendors, { masterSku: masterSku.trim().toUpperCase() });
   offers.sort(

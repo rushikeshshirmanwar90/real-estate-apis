@@ -7,10 +7,12 @@ import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { logger } from "@/lib/utils/logger";
 
 /**
- * GET /api/vendor/master-items?q=&category=&page=&limit=
+ * GET /api/vendor/master-items?q=&category=&hideAdded=1&page=&limit=
  * Searches the materials master list, so "Add product" can start from a known
  * item (Xsite-Vendor-Plan.md step 12). Each item says whether it is already in
- * this vendor's list (inList) and, if so, its productId.
+ * this vendor's list (inList) and, if so, its productId. hideAdded=1 leaves out
+ * the items the vendor already has, before paging, so "Add product" only offers
+ * what can still be added.
  */
 
 export async function GET(req: NextRequest) {
@@ -21,12 +23,20 @@ export async function GET(req: NextRequest) {
   const { page, limit, skip } = pageParams(params, 30, 100);
   const q = (params.get("q") ?? "").slice(0, 80);
   const category = params.get("category") ?? undefined;
+  const hideAdded = params.get("hideAdded") === "1" || params.get("hideAdded") === "true";
 
   try {
-    const matches = searchMaster({ q, category });
+    let matches = searchMaster({ q, category });
+    await connect();
+    if (hideAdded) {
+      const have = (await VendorProduct.find({ vendorId: session.vendorId, isActive: true, masterSku: { $exists: true } })
+        .select("masterSku")
+        .lean()) as unknown as { masterSku?: string }[];
+      const skus = new Set(have.map((p) => p.masterSku));
+      matches = matches.filter((item) => !skus.has(item.masterSku));
+    }
     const slice = matches.slice(skip, skip + limit);
 
-    await connect();
     const mine = (await VendorProduct.find({
       vendorId: session.vendorId,
       isActive: true,

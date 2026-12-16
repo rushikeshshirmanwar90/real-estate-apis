@@ -59,6 +59,8 @@ export async function changeOnHand(input: {
   type: Extract<StockMovementType, "inward" | "adjust">;
   qty: number;
   note?: string;
+  /** inward: what the shop paid per unit for this lot (paise) */
+  unitCost?: number;
   byUserId?: string;
 }): Promise<StockChangeResult> {
   const delta = roundQty(input.qty);
@@ -100,6 +102,7 @@ export async function changeOnHand(input: {
             balanceAfter: product.qtyOnHand,
             reservedAfter: product.qtyReserved,
             note: input.note || undefined,
+            ...(input.unitCost !== undefined ? { unitCost: input.unitCost } : {}),
             byUserId: input.byUserId,
           },
         ],
@@ -129,6 +132,12 @@ export async function changeOnHand(input: {
  * Creates a product. Any opening stock is recorded as an "inward" movement in the
  * same transaction, so the history always adds up to qtyOnHand.
  */
+/** The purchase price (paise) in product details, if one was given */
+const costOf = (details: Record<string, unknown>): number | undefined => {
+  const cost = (details.purchasePrice as { amount?: unknown } | null | undefined)?.amount;
+  return typeof cost === "number" ? cost : undefined;
+};
+
 export async function createProductWithStock(input: {
   vendorId: string;
   details: Record<string, unknown>;
@@ -164,6 +173,7 @@ export async function createProductWithStock(input: {
               balanceAfter: openingQty,
               reservedAfter: 0,
               note: "Opening stock",
+              ...(costOf(input.details) !== undefined ? { unitCost: costOf(input.details) } : {}),
               byUserId: input.byUserId,
             },
           ],

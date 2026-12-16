@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import connect from "@/lib/db";
 import { requireCompany } from "@/lib/auth/builderSession";
 import { readJsonObject } from "@/lib/auth/vendorSession";
+import { accountName } from "@/lib/services/orderService";
 import { inviteSupplier } from "@/lib/services/vendorLinks";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { logger } from "@/lib/utils/logger";
@@ -32,6 +33,7 @@ export async function POST(req: NextRequest) {
     const result = await inviteSupplier({
       clientId: session.clientId,
       invitedBy: session.loginUserId,
+      invitedByName: await accountName(session),
       name: body.name,
       phone: body.phone,
       email: body.email,
@@ -44,7 +46,9 @@ export async function POST(req: NextRequest) {
     void _ok;
     const message =
       data.kind === "linked"
-        ? `${data.shopName} is already on Xsite and is now in your favourites.`
+        ? `${data.shopName} is already on Xsite. We've sent them a request: you can order once they accept.`
+        : data.kind === "connected"
+          ? `${data.shopName} is already on Xsite and connected with you.`
         : data.kind === "already_invited"
           ? "You have already invited this supplier. Share the invite again if needed."
           : data.emailSent

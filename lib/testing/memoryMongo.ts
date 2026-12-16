@@ -123,7 +123,11 @@ const applyUpdate = (doc: any, update: any) => {
   for (const path of Object.keys(update.$unset ?? {})) delete doc[path];
   for (const [path, v] of Object.entries(update.$push ?? {})) {
     const each = v && typeof v === "object" && "$each" in (v as any) ? (v as any).$each : [v];
-    (doc[path] ??= []).push(...clone(each));
+    // Dotted paths ("payment.history") push into the nested array, as in MongoDB
+    const keys = path.split(".");
+    const last = keys.pop()!;
+    const parent = keys.reduce((o, k) => (o[k] ??= {}), doc);
+    (parent[last] ??= []).push(...clone(each));
   }
   for (const [path, dir] of Object.entries(update.$pop ?? {})) if (Array.isArray(doc[path])) {
     if (dir === 1) doc[path].pop();

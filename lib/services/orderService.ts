@@ -18,8 +18,9 @@ import { loadProjectSite, nearbyVendors, type ProjectSite } from "@/lib/services
 import { notifyOrderEvent } from "@/lib/services/orderNotifications";
 import { nextOrderNo } from "@/lib/services/orderNumbers";
 import { belowMinimumBy, computeOrderTotals } from "@/lib/services/orderTotals";
-import { blockBetween, linkForOrder } from "@/lib/services/vendorLinks";
+import { blockBetween, connectionBetween, linkForOrder, notConnectedMessage } from "@/lib/services/vendorLinks";
 import { MAX_QTY } from "@/lib/services/vendorProductInput";
+import { orderMoney } from "@/lib/services/vendorPayments";
 import { applyOrderStock, roundQty } from "@/lib/services/vendorStock";
 import { logger } from "@/lib/utils/logger";
 
@@ -77,7 +78,7 @@ export async function canPlaceOrders(session: UserSession): Promise<boolean> {
   return !!staff?.permissions?.includes(PLACE_ORDERS_PERMISSION);
 }
 
-async function accountName(session: UserSession): Promise<string> {
+export async function accountName(session: UserSession): Promise<string> {
   if (session.userType === "staff" && session.userId) {
     const s = (await Staff.findById(session.userId).select("firstName lastName").lean()) as { firstName?: string; lastName?: string } | null;
     const name = [s?.firstName, s?.lastName].filter(Boolean).join(" ").trim();
@@ -134,7 +135,18 @@ async function whyNotOrderable(site: ProjectSite, vendorId: string): Promise<Ser
   const vendor = (await Vendor.findById(vendorId).select("status").lean()) as { status?: string } | null;
   if (!vendor) return fail(404, "Shop not found");
   if (vendor.status !== "active") return fail(409, "This shop isn't taking orders on Xsite right now.", { code: "vendor_unavailable" });
+  // Connected shops are always in the site's list, so a shop missing from it
+  // isn't connected: say that first, it's what the builder can fix
+  const notConnected = await connectionError(vendorId, site.clientId);
+  if (notConnected) return notConnected;
   return fail(409, "This shop doesn't deliver to this site.", { code: "out_of_range" });
+}
+
+/** Orders go only to shops that accepted the builder's request (code "not_connected") */
+async function connectionError(vendorId: string, clientId: string): Promise<ServiceError | null> {
+  const connection = await connectionBetween(vendorId, clientId);
+  if (connection === "connected") return null;
+  return fail(connection === "requested" ? 409 : 403, notConnectedMessage(connection), { code: "not_connected" });
 }
 
 export type PlaceOrderResult = { ok: true; order: LeanOrder; requested: boolean } | ServiceError;
@@ -165,6 +177,8 @@ export async function placeOrder(session: UserSession, input: PlaceOrderInput): 
   if (!nearby.ok) return fail(409, "Pin the site location once so we can check the shop delivers there.", { code: "needs_location" });
   const vendor = nearby.vendors.find((v) => v.vendorId === vendorId);
   if (!vendor) return whyNotOrderable(site, vendorId);
+  const notConnected = await connectionError(vendorId, site.clientId);
+  if (notConnected) return notConnected;
 
   // Products: this vendor's, live, priced
   const products = (await VendorProduct.find({ _id: { $in: lines.map((l) => l.productId) }, vendorId, isActive: true })
@@ -526,6 +540,8 @@ export async function decideRequest(session: UserSession, order: LeanOrder, appr
   if (!site) return fail(404, "Project not found");
   const nearby = await nearbyVendors(site);
   if (!nearby.ok || !nearby.vendors.some((v) => v.vendorId === String(order.vendorId))) return whyNotOrderable(site, String(order.vendorId));
+  const notConnected = await connectionError(String(order.vendorId), String(order.clientId));
+  if (notConnected) return notConnected;
 
   const reserved = await applyOrderStock({
     kind: "reserve",
@@ -572,7 +588,7 @@ export const statusFilter = (raw: string | null, groups: Record<string, OrderSta
 };
 
 const ORDER_LIST_FIELDS =
-  "orderNo clientId projectId vendorId status items.name items.qty items.unit totals requiredBy createdAt updatedAt placedByName payment.status reviewedAt";
+  "orderNo clientId projectId vendorId status items.name items.qty items.unit items.qtyDelivered items.priceAtOrder items.gstRate totals requiredBy createdAt updatedAt placedByName payment.status payment.amountPaid reviewedAt";
 
 export async function listOrders(filter: Record<string, unknown>, page: number, limit: number) {
   const [orders, total] = await Promise.all([
@@ -636,7 +652,10 @@ const baseJson = (o: LeanOrder) => ({
   deliveryProof: o.deliveryProof ?? null,
   closedReason: o.closedReason ?? null,
   timeline: (o.timeline ?? []).map((t) => ({ status: t.status, at: t.at, byType: t.byType, note: t.note ?? null })),
-  payment: o.payment ?? { status: "unpaid", amountPaid: 0 },
+  payment: { status: o.payment?.status ?? "unpaid", amountPaid: o.payment?.amountPaid ?? 0 },
+  /** paise: what is owed for what arrived (0 until the builder confirms receipt) */
+  billed: orderMoney(o).billed,
+  due: orderMoney(o).due,
   createdAt: (o as unknown as { createdAt?: Date }).createdAt ?? null,
   updatedAt: (o as unknown as { updatedAt?: Date }).updatedAt ?? null,
 });

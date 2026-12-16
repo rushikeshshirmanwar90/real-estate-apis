@@ -1,4 +1,5 @@
-import { Document, Model, model, models, Schema, Types } from "mongoose";
+import { Document, Model, Schema, Types } from "mongoose";
+import { freshModel } from "@/lib/models/freshModel";
 import { PRODUCT_UNITS, type ProductUnit } from "@/lib/models/Xsite/VendorProduct";
 
 // A material order from a builder's project to one vendor (Xsite-Vendor-Plan.md
@@ -57,6 +58,23 @@ export type Fulfilment = (typeof FULFILMENT_TYPES)[number];
 
 export const PAYMENT_STATUSES = ["unpaid", "partial", "paid"] as const;
 export type OrderPaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+/** How a builder paid a shop. Payments are only recorded; no money moves through Xsite (plan A3). */
+export const PAYMENT_METHODS = ["cash", "upi", "bank", "cheque", "other"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/** One payment to the shop: at receipt, or recorded later from the shop's account page */
+export interface IPaymentEntry {
+  /** paise */
+  amount: number;
+  method?: PaymentMethod;
+  note?: string;
+  /** true for the payment entered while confirming receipt */
+  atReceipt?: boolean;
+  at: Date;
+  byUserId?: Types.ObjectId;
+  byName?: string;
+}
 
 export const ACTOR_TYPES = ["builder", "vendor", "admin", "system"] as const;
 export type OrderActor = (typeof ACTOR_TYPES)[number];
@@ -119,7 +137,7 @@ export interface IMaterialOrder extends Document {
   requiredBy?: Date;
   note?: string;
   totals: IOrderTotals;
-  payment: { status: OrderPaymentStatus; amountPaid: number; commitmentDate?: Date };
+  payment: { status: OrderPaymentStatus; amountPaid: number; commitmentDate?: Date; history?: IPaymentEntry[] };
   timeline: ITimelineEntry[];
   dispatchInfo?: { vehicleNo?: string; driverName?: string; driverPhone?: string };
   deliveryProof?: { images: { url: string; publicId?: string }[]; receivedBy?: string; receivedAt?: Date };
@@ -127,6 +145,8 @@ export interface IMaterialOrder extends Document {
   closedReason?: string;
   /** One MaterialActivity per receipt (step 19); a short delivery can be received twice */
   materialActivityIds: Types.ObjectId[];
+  /** The project's MaterialAvailable batches this order created, so later payments reach them too */
+  materialBatchIds?: Types.ObjectId[];
   /** Set while a receipt is being saved, so the same delivery can't be received twice */
   receiveLock?: Date;
   /** The builder rated this order (step 25) */
@@ -251,6 +271,23 @@ const MaterialOrderSchema = new Schema<IMaterialOrder>(
         ],
       },
       commitmentDate: { type: Date },
+      history: {
+        type: [
+          new Schema<IPaymentEntry>(
+            {
+              amount: { type: Number, required: true, min: 1, validate: wholePaise },
+              method: { type: String, enum: PAYMENT_METHODS },
+              note: { type: String, trim: true, maxlength: 300 },
+              atReceipt: { type: Boolean },
+              at: { type: Date, required: true, default: () => new Date() },
+              byUserId: { type: Schema.Types.ObjectId, ref: "LoginUser" },
+              byName: { type: String, trim: true, maxlength: 120 },
+            },
+            { _id: false }
+          ),
+        ],
+        default: [],
+      },
     },
     timeline: {
       type: [
@@ -289,6 +326,7 @@ const MaterialOrderSchema = new Schema<IMaterialOrder>(
     },
     closedReason: { type: String, trim: true, maxlength: 500 },
     materialActivityIds: { type: [{ type: Schema.Types.ObjectId, ref: "MaterialActivity" }], default: [] },
+    materialBatchIds: { type: [{ type: Schema.Types.ObjectId }], default: [] },
     receiveLock: { type: Date },
     reviewedAt: { type: Date },
     placedBy: { type: Schema.Types.ObjectId, ref: "LoginUser", required: true },
@@ -303,11 +341,7 @@ MaterialOrderSchema.index({ clientId: 1, status: 1, createdAt: -1 });
 MaterialOrderSchema.index({ vendorId: 1, status: 1, createdAt: -1 });
 MaterialOrderSchema.index({ projectId: 1, createdAt: -1 });
 
-let MaterialOrder: Model<IMaterialOrder>;
-try {
-  MaterialOrder = (models.MaterialOrder as Model<IMaterialOrder>) || model<IMaterialOrder>("MaterialOrder", MaterialOrderSchema);
-} catch {
-  MaterialOrder = model<IMaterialOrder>("MaterialOrder", MaterialOrderSchema);
-}
+// freshModel: a server running since before a schema change picks up the new fields
+const MaterialOrder = freshModel<IMaterialOrder>("MaterialOrder", MaterialOrderSchema);
 
 export { MaterialOrder };

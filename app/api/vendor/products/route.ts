@@ -17,8 +17,11 @@ import { productSearchFilter } from "@/lib/services/productSearch";
 /**
  * The signed-in vendor's products (Xsite-Vendor-Plan.md, step 9).
  *
- * GET  ?category=&q=&status=available|low|out&page=&limit=
- *      Only this vendor's live (not deleted) products, by name. Also returns
+ * GET  ?category=&q=&status=available|low|out|in_stock&page=&limit=
+ *      Only this vendor's live (not deleted) products, by name. in_stock is
+ *      available + low: the Stock tab's main list, which leaves out products whose
+ *      free quantity is 0 (they sit under "Out of stock" and builders don't see
+ *      them until stock is added). No status: every product. Also returns
  *      `counts`: per category, how many are available / low / out (the Stock tab grid).
  * POST Creates a product. Body: name, category, unit, and optionally masterSku,
  *      subcategory, brand, grade, size, hsn, specs, price { amount (paise),
@@ -39,9 +42,11 @@ export async function GET(req: NextRequest) {
   const category = params.get("category");
   if (category) filter.category = category.slice(0, 60);
   const status = params.get("status");
-  if (status) {
+  if (status === "in_stock") {
+    filter.status = { $in: ["available", "low"] };
+  } else if (status) {
     if (!STOCK_STATUSES.includes(status as StockStatus)) {
-      return errorResponse("status must be available, low or out", 400);
+      return errorResponse("status must be available, low, out or in_stock", 400);
     }
     filter.status = status;
   }

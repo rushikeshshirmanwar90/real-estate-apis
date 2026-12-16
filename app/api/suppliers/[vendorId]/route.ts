@@ -3,8 +3,34 @@ import connect from "@/lib/db";
 import { requireCompany } from "@/lib/auth/builderSession";
 import { invalidIdError, readJsonObject } from "@/lib/auth/vendorSession";
 import { setClientPreferences } from "@/lib/services/vendorLinks";
+import { catchUpSitePayments, supplierAccount } from "@/lib/services/vendorPayments";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { logger } from "@/lib/utils/logger";
+
+/**
+ * GET /api/suppliers/[vendorId]?clientId= — one shop's account for a builder company:
+ * contact and UPI, what was billed, paid and is still owed, its orders and payments.
+ * Any account of the company may read it.
+ */
+export async function GET(req: NextRequest, { params }: { params: Promise<{ vendorId: string }> }) {
+  const { vendorId } = await params;
+  const session = await requireCompany(req, req.nextUrl.searchParams.get("clientId"));
+  if (session instanceof Response) return session;
+  const bad = invalidIdError(vendorId, "Shop");
+  if (bad) return bad;
+
+  try {
+    await connect();
+    // Payments made on the site's material page reach the shop's orders first (idempotent)
+    await catchUpSitePayments({ clientId: session.clientId, vendorId });
+    const account = await supplierAccount(session.clientId, vendorId);
+    if (!account) return errorResponse("Shop not found", 404);
+    return successResponse(account, "Shop account");
+  } catch (error) {
+    logger.error("GET /api/suppliers/[vendorId] error", { error: error instanceof Error ? error.message : String(error) });
+    return errorResponse("Failed to load this shop", 500, error);
+  }
+}
 
 /**
  * PATCH /api/suppliers/[vendorId]  { clientId, isFavourite?, blocked? }

@@ -20,6 +20,7 @@ const toMovementJson = (m: any) => ({
   balanceAfter: m.balanceAfter,
   reservedAfter: m.reservedAfter,
   refOrderId: m.refOrderId ? String(m.refOrderId) : null,
+  unitCost: typeof m.unitCost === "number" ? m.unitCost : null,
   note: m.note ?? null,
   at: m.at,
 });

@@ -20,6 +20,8 @@ import {
   resolveActor,
   resolvePaymentAttribution,
 } from "@/lib/services/partnershipService";
+import { syncOrderPaymentsFromSite } from "@/lib/services/vendorPayments";
+import { accountName } from "@/lib/services/orderService";
 
 // POST /api/material/payment
 // Records a vendor payment against one or more material batches (variants of a
@@ -196,6 +198,20 @@ export const POST = async (request: NextRequest) => {
         ledgerLines,
         resolveActor(request, body)
       );
+
+      // Batches that came from a shop order: the order (what the shop sees in its
+      // Customers tab) gets the payment too, and the shop is told. A payment made
+      // from the shop's account page already updated its order, so this adds nothing.
+      try {
+        await syncOrderPaymentsFromSite(
+          { clientId: String(clientId), projectId: String(projectId), batchIds: batchUpdates.map((u) => u.id) },
+          session.kind === "user"
+            ? { byUserId: session.loginUserId, byName: await accountName(session), notify: true }
+            : { byName: "Builder", notify: true }
+        );
+      } catch (orderSyncError) {
+        console.error("⚠️ Shop order payment sync failed (non-fatal):", orderSyncError);
+      }
 
       // Auto-resolve/refresh any open payment commitment for each batch, in
       // line with its freshly recorded status. This request has no

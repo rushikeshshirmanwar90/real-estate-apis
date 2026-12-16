@@ -22,6 +22,7 @@ export type ProductField =
   | "price.amount"
   | "price.gstRate"
   | "price.inclGst"
+  | "purchasePrice"
   | "qtyOnHand"
   | "reorderLevel"
   | "searchTokens";
@@ -38,6 +39,8 @@ export interface ProductDetails {
   unit: ProductUnit;
   specs: Record<string, string>;
   price: { amount?: number | null; gstRate?: number; inclGst?: boolean; asOf?: Date };
+  /** the shop's own cost per unit; null removes it */
+  purchasePrice?: { amount: number; asOf: Date } | null;
   reorderLevel: number;
   searchTokens: string[];
 }
@@ -108,6 +111,11 @@ export const toProductJson = (p: any) => ({
     inclGst: !!p.price?.inclGst,
     asOf: p.price?.asOf ?? null,
   },
+  // The shop's own cost: this JSON only ever goes to the shop itself
+  purchasePrice: {
+    amount: typeof p.purchasePrice?.amount === "number" ? p.purchasePrice.amount : null,
+    asOf: p.purchasePrice?.asOf ?? null,
+  },
   qtyOnHand: p.qtyOnHand ?? 0,
   qtyReserved: p.qtyReserved ?? 0,
   qtyFree: roundQty((p.qtyOnHand ?? 0) - (p.qtyReserved ?? 0)),
@@ -118,6 +126,12 @@ export const toProductJson = (p: any) => ({
   isActive: p.isActive !== false,
   updatedAt: p.updatedAt ?? null,
 });
+
+/** A price in whole paise (0 up to ₹10 crore), or null when it isn't one */
+export const parsePaise = (value: unknown): number | null => {
+  const n = toNumber(value);
+  return n !== null && Number.isInteger(n) && n >= 0 && n <= MAX_PRICE_PAISE ? n : null;
+};
 
 /** 400 response that also says which field is wrong */
 export const productFieldError = (field: ProductField, message: string, status = 400) =>
@@ -246,6 +260,16 @@ export function parseProductDetails(
     }
     if (partial && Object.keys(next).length === 0) return fail("price.amount", "Nothing to change in the price.");
     out.price = next;
+  }
+
+  if (has(body, "purchasePrice")) {
+    if (body.purchasePrice === null || body.purchasePrice === "") {
+      if (partial) out.purchasePrice = null;
+    } else {
+      const cost = parsePaise(body.purchasePrice);
+      if (cost === null) return fail("purchasePrice", "Purchase price must be a whole number of paise, 0 or more.");
+      out.purchasePrice = { amount: cost, asOf: new Date() };
+    }
   }
 
   if (wants("reorderLevel")) {

@@ -3,7 +3,9 @@ import { Types } from "mongoose";
 import connect from "@/lib/db";
 import { requireVendor } from "@/lib/auth/vendorSession";
 import { MaterialOrder, VENDOR_VISIBLE_STATUSES } from "@/lib/models/Xsite/MaterialOrder";
+import { VendorLink } from "@/lib/models/Xsite/VendorLink";
 import { VendorProduct, type StockStatus } from "@/lib/models/Xsite/VendorProduct";
+import { OPEN_REQUEST } from "@/lib/services/vendorConnection";
 import { namesFor, vendorOrderJson } from "@/lib/services/orderService";
 import { toProductJson } from "@/lib/services/vendorProductInput";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
@@ -17,6 +19,7 @@ import { logger } from "@/lib/utils/logger";
  * orders         new orders, orders to dispatch (accepted or packed), this month's
  *                sales (paise: orders placed this month, less rejected or cancelled),
  *                and the 5 newest orders (step 18)
+ * requests       builders waiting for the shop to accept their request to connect
  */
 
 const LOW_STOCK_LIMIT = 8;
@@ -33,7 +36,7 @@ export async function GET(req: NextRequest) {
     const monthStart = new Date();
     monthStart.setDate(1);
     monthStart.setHours(0, 0, 0, 0);
-    const [statusRows, unpriced, lowItems, newOrders, toDispatch, monthOrders, recent] = await Promise.all([
+    const [statusRows, unpriced, lowItems, newOrders, toDispatch, monthOrders, recent, requests] = await Promise.all([
       VendorProduct.aggregate([{ $match: live }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
       VendorProduct.countDocuments({ ...live, "price.amount": null }),
       Promise.all([
@@ -46,6 +49,7 @@ export async function GET(req: NextRequest) {
         .select("totals.grand")
         .lean(),
       MaterialOrder.find({ vendorId, status: { $in: VENDOR_VISIBLE_STATUSES } }).sort({ createdAt: -1 }).limit(5).lean(),
+      VendorLink.countDocuments({ vendorId, blockedByVendor: { $ne: true }, ...OPEN_REQUEST }),
     ]);
     const monthSales = (monthOrders as unknown as { totals?: { grand?: number } }[]).reduce((sum, o) => sum + (o.totals?.grand ?? 0), 0);
     const names = await namesFor(recent as never[]);
@@ -62,6 +66,7 @@ export async function GET(req: NextRequest) {
         lowStockItems: [...lowItems[0], ...lowItems[1]].slice(0, LOW_STOCK_LIMIT).map(toProductJson),
         orders: { new: newOrders, toDispatch, monthSales, recent: (recent as never[]).map((o) => vendorOrderJson(o, names)) },
         ordersEnabled: true,
+        requests,
       },
       "Shop summary"
     );

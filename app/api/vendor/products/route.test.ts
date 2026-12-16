@@ -210,6 +210,12 @@ describe("GET /api/vendor/products", () => {
   it("filters by category and status, and pages", async () => {
     expect((await get("?category=Cement")).total).toBe(2);
     expect((await get("?status=out")).products.map((p: any) => p.name)).toEqual(["TMT Bar Fe 500D 12 mm"]);
+    // The Stock tab's main list: 0-stock products are left out (they're under Out of stock)
+    const inStock = await get("?status=in_stock");
+    expect(inStock.products.map((p: any) => p.name)).toEqual(["OPC 53 Grade Cement (50 kg)", "PPC Cement (50 kg)"]);
+    expect(inStock.total).toBe(2);
+    // counts still cover every product, for the tab badges
+    expect(inStock.counts.Steel).toEqual({ available: 0, low: 0, out: 1 });
     const page2 = await get("?limit=2&page=2");
     expect(page2.products).toHaveLength(1);
     expect(page2.hasMore).toBe(false);
@@ -309,6 +315,51 @@ describe("POST /api/vendor/stock/adjust and GET /api/vendor/stock/movements", ()
     ]);
   });
 
+  it("takes a purchase and a selling price with stock coming in, so the product goes on sale", async () => {
+    const unpriced = (await addProduct({ ...cement, name: "PPC Cement (50 kg)", masterSku: undefined })).body.data;
+    expect(unpriced.price.amount).toBeNull();
+
+    const res = await change({ productId: unpriced._id, type: "inward", qty: 100, purchasePrice: 35000, sellingPrice: 38000 });
+    expect(res.status).toBe(200);
+    expect(res.body.message).toBe("Stock and price updated");
+    expect(res.body.data.product).toMatchObject({
+      qtyOnHand: 100,
+      status: "available",
+      price: { amount: 38000 },
+      purchasePrice: { amount: 35000 },
+    });
+
+    // The lot's cost is kept with the stock movement
+    const { body } = await json(await history.GET(request("GET", `/api/vendor/stock/movements?productId=${unpriced._id}`)));
+    expect(body.data.movements[0]).toMatchObject({ type: "inward", qty: 100, unitCost: 35000 });
+
+    // Only the purchase price this time: the selling price stays
+    const next = await change({ productId: unpriced._id, type: "inward", qty: 20, purchasePrice: 36000 });
+    expect(next.body.data.product).toMatchObject({ qtyOnHand: 120, price: { amount: 38000 }, purchasePrice: { amount: 36000 } });
+
+    // GST chosen with the stock: the selling price stays
+    const gst = await change({ productId: unpriced._id, type: "inward", qty: 1, gstRate: 18 });
+    expect(gst.body.data.product.price).toMatchObject({ amount: 38000, gstRate: 18 });
+  });
+
+  it("checks the prices", async () => {
+    expect((await change({ productId: mine, type: "inward", qty: 5, sellingPrice: 0 })).body.field).toBe("sellingPrice");
+    expect((await change({ productId: mine, type: "inward", qty: 5, sellingPrice: 380.5 })).body.field).toBe("sellingPrice");
+    expect((await change({ productId: mine, type: "inward", qty: 5, purchasePrice: -1 })).body.field).toBe("purchasePrice");
+    expect((await change({ productId: mine, type: "adjust", qty: -5, sellingPrice: 38000 })).status).toBe(400);
+    expect((await change({ productId: mine, type: "inward", qty: 5, gstRate: 15 })).body.field).toBe("gstRate");
+    expect((await change({ productId: mine, type: "adjust", qty: -5, gstRate: 18 })).status).toBe(400);
+    // nothing changed
+    expect(products.docs.find((d: any) => d._id === mine).qtyOnHand).toBe(30);
+  });
+
+  it("keeps a purchase price given with a new product, and its opening stock's cost", async () => {
+    const p = (await addProduct({ ...cement, name: "White Cement", masterSku: undefined, qtyOnHand: 10, purchasePrice: 52000, price: { amount: 60000, gstRate: 28 } })).body.data;
+    expect(p.purchasePrice.amount).toBe(52000);
+    const { body } = await json(await history.GET(request("GET", `/api/vendor/stock/movements?productId=${p._id}`)));
+    expect(body.data.movements[0]).toMatchObject({ note: "Opening stock", unitCost: 52000 });
+  });
+
   it("checks type and quantity", async () => {
     expect((await change({ productId: mine, type: "dispatch", qty: 1 })).status).toBe(400);
     expect((await change({ productId: mine, type: "adjust", qty: 0 })).status).toBe(400);
@@ -376,5 +427,14 @@ describe("catalogue import routes (step 11)", () => {
     expect(item).toMatchObject({ inList: true, unit: "bags" });
     expect(item.productId).toBeTruthy();
     expect(body.data.items.every((i: any) => i.category === "Cement")).toBe(true);
+  });
+
+  it("can leave out items the shop already has, so Add product only offers new ones", async () => {
+    await addProduct({ ...cement, masterSku: "CEM-OPC-53-GRADE-CEMENT-50-KG" });
+    const all = (await json(await masterItems.GET(request("GET", "/api/vendor/master-items?q=opc%2053&category=Cement")))).body.data;
+    const fresh = (await json(await masterItems.GET(request("GET", "/api/vendor/master-items?q=opc%2053&category=Cement&hideAdded=1")))).body.data;
+    expect(fresh.items.map((i: any) => i.masterSku)).not.toContain("CEM-OPC-53-GRADE-CEMENT-50-KG");
+    expect(fresh.items.every((i: any) => i.inList === false)).toBe(true);
+    expect(fresh.total).toBe(all.total - 1);
   });
 });

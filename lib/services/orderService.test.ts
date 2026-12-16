@@ -8,6 +8,8 @@
 
 const mockLogins: Record<string, any> = {};
 const mockAddStockBodies: any[] = [];
+const mockMaterialPayments: any[] = [];
+let mockBatchSeq = 0;
 
 jest.mock("@/lib/redis", () => ({ client: null, safeRedisOperation: async (_op: unknown, fallback: unknown) => fallback }));
 jest.mock("@/lib/db", () => ({ __esModule: true, default: jest.fn(async () => undefined) }));
@@ -23,9 +25,19 @@ jest.mock("@/app/api/(Xsite)/material/route", () => ({
     const items = await req.json();
     mockAddStockBodies.push(items);
     return new Response(
-      JSON.stringify({ success: true, results: items.map(() => ({ success: true })), activityIds: ["64b0000000000000000ac001"] }),
+      JSON.stringify({
+        success: true,
+        results: items.map(() => ({ success: true, material: { _id: `64b00000000000000000b${String(++mockBatchSeq).padStart(3, "0")}` } })),
+        activityIds: ["64b0000000000000000ac001"],
+      }),
       { status: 200, headers: { "content-type": "application/json" } }
     );
+  }),
+}));
+jest.mock("@/app/api/(Xsite)/material/payment/route", () => ({
+  POST: jest.fn(async (req: Request) => {
+    mockMaterialPayments.push({ auth: req.headers.get("authorization"), body: await req.json() });
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers: { "content-type": "application/json" } });
   }),
 }));
 jest.mock("@/lib/models/Xsite/LoginUsers", () => {
@@ -47,6 +59,7 @@ memory("@/lib/models/Project", "Projects");
 memory("@/lib/models/Xsite/Vendor", "Vendor");
 memory("@/lib/models/Xsite/StockMovement", "StockMovement");
 memory("@/lib/models/Xsite/Activity", "Activity");
+memory("@/lib/models/Xsite/VendorInvite", "VendorInvite");
 jest.mock("@/lib/models/Xsite/VendorLink", () => {
   const { memoryCollection } = jest.requireActual("@/lib/testing/memoryMongo");
   return { VendorLink: memoryCollection({ uniqueBy: (d: any) => `${d.vendorId}|${d.clientId}` }) };
@@ -114,6 +127,12 @@ import * as actionRoute from "@/app/api/vendor/orders/[id]/action/route";
 import * as reviewsRoute from "@/app/api/vendor/reviews/route";
 import * as reportRoute from "@/app/api/vendor/report/route";
 import * as vendorsSearch from "@/app/api/marketplace/vendors/route";
+import * as suppliersRoute from "@/app/api/suppliers/route";
+import * as supplierRoute from "@/app/api/suppliers/[vendorId]/route";
+import * as supplierPaymentsRoute from "@/app/api/suppliers/[vendorId]/payments/route";
+import * as customersRoute from "@/app/api/vendor/links/route";
+import { allocatePayment, orderMoney, syncOrderPaymentsFromSite } from "./vendorPayments";
+import * as vendorCustomerRoute from "@/app/api/vendor/customers/[clientId]/route";
 import { messagesFor } from "./orderNotifications";
 import { splitAmount, unitPriceWithGst } from "./orderReceive";
 import { clearVendorReports } from "./vendorTrust";
@@ -223,6 +242,8 @@ beforeEach(() => {
   resetMemoryRateLimits();
   (addStockRoute as jest.Mock).mockClear();
   mockAddStockBodies.length = 0;
+  mockMaterialPayments.length = 0;
+  mockBatchSeq = 0;
   (PushNotificationService.sendToUsers as jest.Mock).mockClear();
   (PushNotificationService.sendToClientAdmins as jest.Mock).mockClear();
 
@@ -259,6 +280,8 @@ beforeEach(() => {
   shop(SHOP, "shop@v.in", "Shree Cement Traders", 3, { deliveryCharge: 15000, upiId: "shree@okhdfcbank" });
   shop(SHOP_2, "steel@v.in", "Steel House", 2);
   shop(FAR_SHOP, "far@v.in", "Far Away Depot", 60);
+  // The company may only order from shops that accepted its request
+  db.links.insert({ vendorId: SHOP, clientId: COMPANY, status: "connected", source: "request" });
 
   addProduct(CEMENT, { name: "UltraTech OPC 53", masterSku: "CEM-OPC53", qtyOnHand: 100 });
   addProduct(STEEL, { name: "TMT 12 mm", category: "Steel", unit: "kg", price: { amount: 6500, gstRate: 18, inclGst: false }, qtyOnHand: 1000 });
@@ -328,14 +351,42 @@ describe("placing an order", () => {
 
   it("refuses shops that can't take this order", async () => {
     addProduct("64b0000000000000000c0009", { vendorId: FAR_SHOP });
-    expect((await place({ vendorId: FAR_SHOP, items: [{ productId: "64b0000000000000000c0009", qty: 1 }] })).body.code).toBe("out_of_range");
+    const farOrder = { vendorId: FAR_SHOP, items: [{ productId: "64b0000000000000000c0009", qty: 1 }] };
+    // too far and not connected: the fix is to connect, so that's what it says
+    expect((await place(farOrder)).body.code).toBe("not_connected");
+    // once the shop accepts, it takes this builder's orders for any site
+    db.links.insert({ vendorId: FAR_SHOP, clientId: COMPANY, status: "connected" });
+    expect((await place(farOrder)).status).toBe(201);
 
-    db.links.insert({ vendorId: SHOP, clientId: COMPANY, blockedByVendor: true });
+    db.links.docs[0].blockedByVendor = true;
     expect((await place({ items: [{ productId: CEMENT, qty: 1 }] })).status).toBe(403);
-    db.links.reset();
+    db.links.docs[0].blockedByVendor = false;
 
     db.vendors.docs.find((v: any) => v._id === SHOP).status = "suspended";
     expect((await place({ items: [{ productId: CEMENT, qty: 1 }] })).body.code).toBe("vendor_unavailable");
+  });
+
+  it("orders only from shops that accepted the company's request", async () => {
+    addProduct("64b0000000000000000c0011", { vendorId: SHOP_2 });
+    const order = { vendorId: SHOP_2, items: [{ productId: "64b0000000000000000c0011", qty: 1 }] };
+
+    const none = await place(order);
+    expect(none.status).toBe(403);
+    expect(none.body).toMatchObject({ code: "not_connected" });
+    expect(none.body.message).toContain("send a request");
+
+    db.links.insert({ vendorId: SHOP_2, clientId: COMPANY, status: "requested" });
+    const waiting = await place(order);
+    expect(waiting.status).toBe(409);
+    expect(waiting.body.message).toContain("waiting for this shop to accept");
+
+    db.links.docs.find((l: any) => l.vendorId === SHOP_2).status = "declined";
+    expect((await place(order)).body.code).toBe("not_connected");
+
+    db.links.docs.find((l: any) => l.vendorId === SHOP_2).status = "connected";
+    expect((await place(order)).status).toBe(201);
+    // nothing was held for the refused tries
+    expect(product("64b0000000000000000c0011").qtyReserved).toBe(1);
   });
 
   it("refuses unpriced, other shops' and bad items", async () => {
@@ -347,10 +398,13 @@ describe("placing an order", () => {
     expect((await place({ items: [{ productId: CEMENT, qty: 1 }], requiredBy: "2020-01-01" })).body.field).toBe("requiredBy");
   });
 
-  it("asks to pin a site without a location", async () => {
+  it("orders from a connected shop for a site without a location, and asks to pin it otherwise", async () => {
     db.projects.docs[0].latitude = undefined;
     db.projects.docs[0].longitude = undefined;
     db.projects.docs[0].city = undefined;
+    expect((await place({ items: [{ productId: CEMENT, qty: 1 }] })).status).toBe(201);
+
+    db.links.reset();
     expect((await place({ items: [{ productId: CEMENT, qty: 1 }] })).body.code).toBe("needs_location");
   });
 
@@ -560,6 +614,177 @@ describe("receiving an order", () => {
     expect((await receive(id2, { items: [{ productId: CEMENT, qtyReceived: 10 }] })).status).toBe(502);
     expect(orderDoc(id2)).toMatchObject({ status: "dispatched" });
     expect(orderDoc(id2).receiveLock).toBeUndefined();
+  });
+});
+
+// ─── Paying shops ──────────────────────────────────────────────────────────
+
+describe("paying shops", () => {
+  const pay = (body: Record<string, unknown>, login = OWNER, shop = SHOP) =>
+    supplierPaymentsRoute
+      .POST(req("POST", `/api/suppliers/${shop}/payments`, login, { clientId: COMPANY, ...body }), { params: Promise.resolve({ vendorId: shop }) })
+      .then(json);
+  const account = (login = OWNER) =>
+    supplierRoute
+      .GET(req("GET", `/api/suppliers/${SHOP}?clientId=${COMPANY}`, login), { params: Promise.resolve({ vendorId: SHOP }) })
+      .then(json);
+  const unpaid = { paymentStatus: "unpaid", commitmentDate: "2027-01-15" };
+
+  it("owes for what arrived, settles the oldest orders first and updates the project's material", async () => {
+    // ₹486.40 a bag with GST, plus the shop's ₹150 delivery
+    const first = await orderAt("delivered", [{ productId: CEMENT, qty: 10 }]); // ₹5,014
+    const second = await orderAt("delivered", [{ productId: CEMENT, qty: 5 }]); // ₹2,582
+    await orderAt("dispatched", [{ productId: CEMENT, qty: 2 }]); // not received: owes nothing yet
+    await receive(first, { items: [{ productId: CEMENT, qtyReceived: 10 }], ...unpaid });
+    await receive(second, { items: [{ productId: CEMENT, qtyReceived: 5 }], ...unpaid });
+    expect(mockAddStockBodies[0][0].mergeIfExists).toBe(false); // its own batch, so payments reach only it
+    expect(orderDoc(first).materialBatchIds).toEqual(["64b00000000000000000b001"]);
+
+    const list = await suppliersRoute.GET(req("GET", `/api/suppliers?clientId=${COMPANY}`, OWNER)).then(json);
+    expect(list.body.data.totals).toEqual({ due: 759600, shopsOwed: 1 });
+    expect(list.body.data.suppliers[0]).toMatchObject({ vendorId: SHOP, billed: 759600, paid: 0, due: 759600 });
+
+    const res = await pay({ amount: 6000, method: "upi", note: "GPay ref 123" });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({
+      total: 600000,
+      applied: [
+        { orderId: first, amount: 501400 },
+        { orderId: second, amount: 98600 },
+      ],
+      warnings: [],
+    });
+    expect(orderDoc(first).payment).toMatchObject({ status: "paid", amountPaid: 501400 });
+    expect(orderDoc(second).payment).toMatchObject({ status: "partial", amountPaid: 98600 });
+    expect(orderDoc(second).payment.history).toEqual([expect.objectContaining({ amount: 98600, method: "upi", note: "GPay ref 123", byName: "owner" })]);
+
+    // The project's material batches got the same payment, with the builder's sign-in
+    expect(mockMaterialPayments.map((p) => p.body)).toEqual([
+      { projectId: PROJECT, clientId: COMPANY, materialIds: ["64b00000000000000000b001"], amountPaid: 5014 },
+      { projectId: PROJECT, clientId: COMPANY, materialIds: ["64b00000000000000000b002"], amountPaid: 986 },
+    ]);
+    expect(mockMaterialPayments[0].auth).toMatch(/^Bearer /);
+    // and the shop hears about it
+    expect(PushNotificationService.sendToUsers).toHaveBeenCalledWith(
+      [SHOP],
+      "Payment recorded",
+      "Patil Constructions recorded ₹6,000 paid to you for 2 orders.",
+      expect.objectContaining({ category: "vendor_customer" })
+    );
+
+    const acc = await account();
+    expect(acc.status).toBe(200);
+    expect(acc.body.data.shop).toMatchObject({ shopName: "Shree Cement Traders", upiId: "shree@okhdfcbank" });
+    expect(acc.body.data.balance).toEqual({ billed: 759600, paid: 600000, due: 159600, unpaidOrders: 1 });
+    expect(acc.body.data.orders).toHaveLength(3);
+    expect(acc.body.data.payments.map((p: any) => p.amount).sort()).toEqual([501400, 98600].sort());
+
+    // The shop sees what each builder still owes
+    const customers = await customersRoute.GET(req("GET", "/api/vendor/links", SHOP_LOGIN)).then(json);
+    expect(customers.body.data.customers[0]).toMatchObject({ clientId: COMPANY, outstanding: 159600 });
+  });
+
+  it("pays one order, and refuses more than is owed, bad input, staff and other companies", async () => {
+    const id = await orderAt("delivered", [{ productId: CEMENT, qty: 10 }]);
+    await receive(id, { items: [{ productId: CEMENT, qtyReceived: 10 }], ...unpaid });
+
+    expect((await pay({ amount: 6000, method: "cash" })).body).toMatchObject({ field: "amount", message: expect.stringContaining("₹5,014") });
+    expect((await pay({ amount: 0, method: "cash" })).body.field).toBe("amount");
+    expect((await pay({ amount: 100, method: "barter" })).body.field).toBe("method");
+    expect((await pay({ amount: 100, method: "cash" }, ENGINEER)).status).toBe(403);
+    expect((await pay({ amount: 100, method: "cash" }, OTHER_OWNER)).status).toBe(403);
+    expect((await account(SHOP_LOGIN)).status).toBe(403);
+
+    const one = await pay({ amount: 5014, method: "cheque", orderId: id });
+    expect(one.body.data.applied).toEqual([{ orderId: id, orderNo: orderDoc(id).orderNo, amount: 501400 }]);
+    expect((await pay({ amount: 1, method: "cash", orderId: id })).body.message).toBe("This order is already paid");
+    expect((await pay({ amount: 1, method: "cash" })).body.message).toBe("Nothing is owed to this shop");
+  });
+
+  it("bills a part delivery for what arrived, and paying in full at receipt covers delivery", async () => {
+    const id = await orderAt("dispatched", [{ productId: CEMENT, qty: 10 }]);
+    const res = await receive(id, { items: [{ productId: CEMENT, qtyReceived: 6 }], paymentStatus: "full" });
+    // 6 × ₹486.40 + ₹150 delivery
+    expect(res.body.data.order).toMatchObject({ status: "partially_received", billed: 306840, due: 0, payment: { status: "paid", amountPaid: 306840 } });
+    expect(orderDoc(id).payment.history).toEqual([expect.objectContaining({ amount: 306840, atReceipt: true })]);
+  });
+
+  // The details page pays material batches directly (POST /api/material/payment)
+  const sitePays = (batchId: string, rupeesPaid: number) => {
+    const project = db.projects.docs.find((p: any) => String(p._id) === PROJECT);
+    project.MaterialAvailable = [
+      ...(project.MaterialAvailable ?? []).filter((m: any) => String(m._id) !== batchId),
+      { _id: batchId, amountPaid: rupeesPaid, paymentStatus: "partial" },
+    ];
+  };
+
+  it("carries a payment made on the details page to the shop's order, once", async () => {
+    const id = await orderAt("delivered", [{ productId: CEMENT, qty: 10 }]); // ₹4,864 goods + ₹150 delivery
+    await receive(id, { items: [{ productId: CEMENT, qtyReceived: 10 }], ...unpaid });
+    const batch = orderDoc(id).materialBatchIds[0];
+
+    sitePays(batch, 2000);
+    const applied = await syncOrderPaymentsFromSite({ clientId: COMPANY, projectId: PROJECT, batchIds: [batch] }, { byName: "owner", notify: true });
+    expect(applied).toEqual([expect.objectContaining({ orderId: id, amount: 200000 })]);
+    expect(orderDoc(id).payment).toMatchObject({ status: "partial", amountPaid: 200000 });
+    expect(orderDoc(id).payment.history).toEqual([expect.objectContaining({ amount: 200000, note: "Paid on the site's material page", byName: "owner" })]);
+    await new Promise((r) => setTimeout(r, 0)); // the shop is told in the background
+    expect(PushNotificationService.sendToUsers).toHaveBeenCalledWith(
+      [SHOP],
+      "Payment recorded",
+      expect.stringContaining("₹2,000"),
+      expect.objectContaining({ category: "vendor_customer" })
+    );
+
+    // Running again changes nothing
+    expect(await syncOrderPaymentsFromSite({ clientId: COMPANY, projectId: PROJECT })).toEqual([]);
+    expect(orderDoc(id).payment.history).toHaveLength(1);
+
+    // A second site payment adds only its share; never more than the order owes
+    sitePays(batch, 4864);
+    await syncOrderPaymentsFromSite({ clientId: COMPANY, projectId: PROJECT, batchIds: [batch] });
+    expect(orderDoc(id).payment.amountPaid).toBe(486400); // the ₹150 delivery is still owed
+  });
+
+  it("doesn't count a payment from the shop account twice", async () => {
+    const id = await orderAt("delivered", [{ productId: CEMENT, qty: 10 }]);
+    await receive(id, { items: [{ productId: CEMENT, qtyReceived: 10 }], ...unpaid });
+    await pay({ amount: 3000, method: "upi" }); // updates the order and (in the app) the batch
+    sitePays(orderDoc(id).materialBatchIds[0], 3000);
+    expect(await syncOrderPaymentsFromSite({ clientId: COMPANY, vendorId: SHOP })).toEqual([]);
+    expect(orderDoc(id).payment.amountPaid).toBe(300000);
+  });
+
+  it("shows earlier site payments to the shop when it opens the customer", async () => {
+    const id = await orderAt("delivered", [{ productId: CEMENT, qty: 10 }]);
+    await receive(id, { items: [{ productId: CEMENT, qtyReceived: 10 }], ...unpaid });
+    sitePays(orderDoc(id).materialBatchIds[0], 1000); // paid before this sync existed
+
+    const page = await vendorCustomerRoute
+      .GET(req("GET", `/api/vendor/customers/${COMPANY}`, SHOP_LOGIN), { params: Promise.resolve({ clientId: COMPANY }) })
+      .then(json);
+    expect(page.status).toBe(200);
+    expect(page.body.data.balance).toMatchObject({ paid: 100000, due: 501400 - 100000 });
+    expect(page.body.data.payments).toEqual([expect.objectContaining({ amount: 100000 })]);
+  });
+
+  it("works out money per order and spreads a payment oldest first", () => {
+    const items = [{ qty: 10, qtyDelivered: 4, priceAtOrder: 10000, gstRate: 18 }] as any;
+    const totals = { subtotal: 100000, gst: 18000, delivery: 5000, grand: 123000 };
+    expect(orderMoney({ status: "dispatched", items, totals, payment: { amountPaid: 0 } } as any)).toMatchObject({ billed: 0, due: 0 });
+    expect(orderMoney({ status: "partially_received", items, totals, payment: { amountPaid: 10000 } } as any)).toEqual({
+      billed: 4 * 11800 + 5000,
+      paid: 10000,
+      due: 42200,
+      paymentStatus: "partial",
+    });
+    const all = [{ ...items[0], qtyDelivered: 10 }];
+    expect(orderMoney({ status: "received", items: all, totals, payment: { amountPaid: 123000 } } as any)).toMatchObject({ due: 0, paymentStatus: "paid" });
+
+    expect(allocatePayment([{ id: "a", due: 300 }, { id: "b", due: 0 }, { id: "c", due: 500 }], 600)).toEqual([
+      { id: "a", amount: 300 },
+      { id: "c", amount: 300 },
+    ]);
   });
 });
 

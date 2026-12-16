@@ -42,9 +42,10 @@ beforeEach(() => {
 });
 
 describe("goLiveBlocker", () => {
-  it("names what is still missing", () => {
+  it("names what is still missing: only the email, as the GSTIN is optional", () => {
     expect(goLiveBlocker({ gstin: VALID_GSTIN, address: { state: "Maharashtra" } })).toBe("Verify your email");
-    expect(goLiveBlocker({ emailVerifiedAt: new Date(), address: { state: "Maharashtra" } })).toBe("Add your GSTIN to go live");
+    expect(goLiveBlocker({ emailVerifiedAt: new Date(), address: { state: "Maharashtra" } })).toBeNull();
+    // a GSTIN that was saved must still be valid
     expect(goLiveBlocker({ emailVerifiedAt: new Date(), gstin: VALID_GSTIN, address: { state: "Karnataka" } })).toMatch(/another state/);
     expect(goLiveBlocker({ emailVerifiedAt: new Date(), gstin: VALID_GSTIN, address: { state: "Maharashtra" } })).toBeNull();
   });
@@ -61,10 +62,10 @@ describe("tryGoLive", () => {
     expect(vendors[ID].liveAt).toBeInstanceOf(Date);
   });
 
-  it("stays in setup without a GSTIN", async () => {
+  it("goes live without a GSTIN once the email is verified (logging in proves it)", async () => {
     vendors[ID] = { ...base(), emailVerifiedAt: new Date() };
-    await expect(tryGoLive(ID)).resolves.toEqual({ status: "setup", wentLive: false });
-    expect(vendors[ID].liveAt).toBeUndefined();
+    await expect(tryGoLive(ID)).resolves.toEqual({ status: "active", wentLive: true });
+    expect(vendors[ID].liveAt).toBeInstanceOf(Date);
   });
 
   it("stays in setup until the email is verified", async () => {
@@ -109,9 +110,9 @@ describe("markVendorEmailVerified", () => {
     expect(vendors[ID].emailVerifiedAt).toBeInstanceOf(Date);
   });
 
-  it("records the verification but stays in setup without a GSTIN", async () => {
+  it("records the verification and goes live without a GSTIN", async () => {
     vendors[ID] = base();
-    await expect(markVendorEmailVerified("shop@example.com")).resolves.toEqual({ status: "setup", wentLive: false });
+    await expect(markVendorEmailVerified("shop@example.com")).resolves.toEqual({ status: "active", wentLive: true });
     expect(vendors[ID].emailVerifiedAt).toBeInstanceOf(Date);
   });
 

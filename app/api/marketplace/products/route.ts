@@ -11,7 +11,8 @@ import { logger } from "@/lib/utils/logger";
  * Products of the shops that deliver to this site (Xsite-Vendor-Plan.md step 16):
  * in stock first, then favourite shops, then nearest, then cheapest. Shows the
  * price with GST and only In stock / Low / Out (plan Q6), never the quantity.
- * Products without a price are left out: they can't be ordered.
+ * Products without a price, and products of shops not connected with the builder
+ * yet, are left out: they can't be ordered.
  */
 export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;

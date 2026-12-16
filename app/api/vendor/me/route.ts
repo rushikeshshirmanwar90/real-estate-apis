@@ -3,7 +3,7 @@ import connect from "@/lib/db";
 import { authErrorResponse, getSession, vendorOnlyError, type UserSession } from "@/lib/auth/session";
 import { Vendor, type IVendor } from "@/lib/models/Xsite/Vendor";
 import { fieldErrorResponse, parseVendorDetails, type VendorDetailsInput } from "@/lib/services/vendorInput";
-import { goLiveBlocker, tryGoLive } from "@/lib/services/vendorService";
+import { goLiveBlocker, markVendorEmailVerified, tryGoLive } from "@/lib/services/vendorService";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { logger } from "@/lib/utils/logger";
 
@@ -12,10 +12,10 @@ import { logger } from "@/lib/utils/logger";
  * step 13, brought forward for Phase 1 so a vendor can add a GSTIN and go live).
  *
  * GET   — the shop profile. Used by the app after login (functions/login.ts getUser)
- *         and on refresh. Shape matches what the app stores as "user".
+ *         and on refresh. Shape matches what the app stores as "user". A shop still
+ *         in "setup" goes live here (being logged in proves the email).
  * PATCH — edit shop details, GSTIN, address, map location, categories and delivery
- *         radius. Email can't be changed here. Runs tryGoLive after every save, so
- *         adding a valid GSTIN takes the vendor live at once.
+ *         radius. Email can't be changed here. Runs tryGoLive after every save.
  *
  * Step 13 adds minimum order, delivery charge, UPI and bank details (send "" or
  * null to remove UPI or bank). The bank account number is never sent back in
@@ -82,8 +82,18 @@ export async function GET(req: NextRequest) {
 
   try {
     await connect();
-    const vendor = (await Vendor.findById(session.vendorId).select(PROFILE_FIELDS).lean()) as ProfileVendor | null;
+    let vendor = (await Vendor.findById(session.vendorId).select(PROFILE_FIELDS).lean()) as ProfileVendor | null;
     if (!vendor) return errorResponse("Shop not found for this account. Please contact support.", 404);
+
+    // A shop still in "setup" goes live now: being logged in proves the email (a
+    // vendor can only have a password after the OTP). Covers shops that logged in
+    // before this rule, without asking them to log in again.
+    if (vendor.status === "setup") {
+      const result = vendor.emailVerifiedAt ? await tryGoLive(vendor._id) : await markVendorEmailVerified(vendor.email);
+      if (result.status !== vendor.status || !vendor.emailVerifiedAt) {
+        vendor = ((await Vendor.findById(session.vendorId).select(PROFILE_FIELDS).lean()) as ProfileVendor | null) ?? vendor;
+      }
+    }
     return successResponse(toProfile(vendor), "Vendor profile");
   } catch (error) {
     logger.error("GET /api/vendor/me error", { error: error instanceof Error ? error.message : String(error) });

@@ -30,6 +30,10 @@ jest.mock("@/lib/models/Xsite/MaterialOrder", () => {
   const { memoryCollection } = jest.requireActual("@/lib/testing/memoryMongo");
   return { ...actual, MaterialOrder: memoryCollection() };
 });
+jest.mock("@/lib/models/Xsite/VendorLink", () => {
+  const { memoryCollection } = jest.requireActual("@/lib/testing/memoryMongo");
+  return { VendorLink: memoryCollection() };
+});
 jest.mock("@/lib/models/super-admin/Client", () => {
   const { memoryCollection } = jest.requireActual("@/lib/testing/memoryMongo");
   return { Client: memoryCollection() };
@@ -96,6 +100,7 @@ it("counts stock by status and lists what is out or low, out first", async () =>
   expect(body.data.lowStockItems.map((p: any) => [p.name, p.status])).toEqual([["White cement", "out"], ["PPC", "low"]]);
   expect(body.data.orders).toEqual({ new: 0, toDispatch: 0, monthSales: 0, recent: [] });
   expect(body.data.ordersEnabled).toBe(true);
+  expect(body.data.requests).toBe(0);
 });
 
 it("counts orders: new, to dispatch, this month's sales, newest first (step 18)", async () => {

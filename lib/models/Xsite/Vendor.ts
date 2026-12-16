@@ -1,4 +1,5 @@
-import { Document, Model, model, models, Schema } from "mongoose";
+import { Document, Model, Schema } from "mongoose";
+import { freshModel } from "@/lib/models/freshModel";
 import { bumpMarketplaceOnWrite } from "@/lib/services/marketplaceCache";
 
 // A shop that sells construction material to builders (Xsite-Vendor-Plan.md, step 2).
@@ -6,8 +7,8 @@ import { bumpMarketplaceOnWrite } from "@/lib/services/marketplaceCache";
 // record holds the shop details. Vendors are not companies: they never get clientIds.
 //
 // Going live (plan decisions D2/D3): status starts as "setup" and becomes "active"
-// automatically once the email is verified and a valid GSTIN is saved (tryGoLive,
-// step 3). Only the super-admin sets "suspended".
+// automatically when the owner logs in, which proves the email (tryGoLive). The
+// GSTIN is optional. Only the super-admin sets "suspended".
 //
 // Money is stored as whole paise (₹1 = 100) so sums never pick up float errors.
 
@@ -156,11 +157,7 @@ VendorSchema.index({ status: 1, "address.city": 1 });
 // Builders' marketplace searches are cached; any change here makes them stale (step 16)
 bumpMarketplaceOnWrite(VendorSchema);
 
-let Vendor: Model<IVendor>;
-try {
-  Vendor = (models.Vendor as Model<IVendor>) || model<IVendor>("Vendor", VendorSchema);
-} catch {
-  Vendor = model<IVendor>("Vendor", VendorSchema);
-}
+// freshModel: a server running since before a schema change picks up the new fields
+const Vendor = freshModel<IVendor>("Vendor", VendorSchema);
 
 export { Vendor };

@@ -142,6 +142,7 @@ const product = (vendorId: string, over: Record<string, unknown> = {}) => {
     images: [],
     searchTokens: [],
     price: { amount: 38000, gstRate: 28, inclGst: false },
+    purchasePrice: { amount: 33000 }, // the shop's own cost: never shown to builders
     qtyOnHand: 500,
     qtyReserved: 0,
     reorderLevel: 20,
@@ -197,7 +198,9 @@ beforeEach(() => {
   vendors.insert(shop(BLOCKED_ME, "Blocks Builder", 2, 25));
   vendors.insert(shop(IN_SETUP, "Not Live Yet", 2, 25, { status: "setup" }));
 
+  // An old link (no status) counts as connected; NEAR accepted the builder's request
   links.insert({ vendorId: FAR_BIG, clientId: COMPANY, isFavourite: true });
+  links.insert({ vendorId: NEAR, clientId: COMPANY, status: "connected" });
   links.insert({ vendorId: I_BLOCKED, clientId: COMPANY, blockedByClient: true });
   links.insert({ vendorId: BLOCKED_ME, clientId: COMPANY, blockedByVendor: true });
   // another builder's block doesn't affect this one
@@ -215,6 +218,20 @@ describe("shops near the site", () => {
       ["Shree Cement Traders", 3, false],
     ]);
     expect(body.data.vendors[1]).toMatchObject({ minOrderValue: 500000, deliveryCharge: 15000, categories: ["Cement", "Steel"] });
+    expect(body.data.vendors.map((v: any) => v.connection)).toEqual(["connected", "connected"]);
+  });
+
+  it("lists shops not connected yet with their status, after the connected ones", async () => {
+    links.docs.find((l: any) => l.vendorId === NEAR && l.clientId === COMPANY).status = "requested";
+    links.insert({ vendorId: FAR_SMALL, clientId: OTHER_COMPANY, status: "connected" });
+    const { body } = await getVendors(`projectId=${UNPINNED}`);
+    expect(body.data.vendors.map((v: any) => [v.shopName, v.connection])).toEqual([
+      // connected (an old link): listed though it's in another city
+      ["Big Radius Depot", "connected"],
+      ["Shree Cement Traders", "requested"],
+      // another company's connection doesn't count
+      ["Small Radius Shop", "none"],
+    ]);
   });
 
   it("filters by category", async () => {
@@ -226,15 +243,35 @@ describe("shops near the site", () => {
     const { body } = await getVendors(`projectId=${UNPINNED}`);
     expect(body.data.matchedBy).toBe("city");
     expect(body.data.site.pinned).toBe(false);
-    // all live, unblocked Nanded shops, whatever their radius; not the Hingoli one
-    expect(body.data.vendors.map((v: any) => v.shopName).sort()).toEqual(["Shree Cement Traders", "Small Radius Shop"]);
+    // all live, unblocked Nanded shops, whatever their radius, plus the connected Hingoli one
+    expect(body.data.vendors.map((v: any) => v.shopName).sort()).toEqual(["Big Radius Depot", "Shree Cement Traders", "Small Radius Shop"]);
     expect(body.data.vendors.every((v: any) => v.distanceKm === null)).toBe(true);
   });
 
   it("asks to pin the site when there's no location or city (0,0 counts as none)", async () => {
+    // with no connected shops there is nothing to show
+    links.reset();
     const { status, body } = await getVendors(`projectId=${NOWHERE}`);
     expect(status).toBe(409);
     expect(body.code).toBe("needs_location");
+  });
+
+  it("lists connected shops for a site without a location", async () => {
+    const { status, body } = await getVendors(`projectId=${NOWHERE}`);
+    expect(status).toBe(200);
+    expect(body.data.matchedBy).toBe("connected");
+    expect(body.data.vendors.map((v: any) => v.shopName).sort()).toEqual(["Big Radius Depot", "Shree Cement Traders"]);
+  });
+
+  it("includes a connected shop even when the site is outside its delivery radius", async () => {
+    links.insert({ vendorId: FAR_SMALL, clientId: COMPANY, status: "connected" });
+    const { body } = await getVendors(`projectId=${PROJECT}`);
+    const far = body.data.vendors.find((v: any) => v.vendorId === FAR_SMALL);
+    expect(far).toMatchObject({ shopName: "Small Radius Shop", connection: "connected", distanceKm: 40 });
+    // but never a suspended or blocked one
+    links.insert({ vendorId: SUSPENDED, clientId: COMPANY, status: "connected" });
+    const again = await getVendors(`projectId=${PROJECT}`);
+    expect(again.body.data.vendors.map((v: any) => v.vendorId)).not.toContain(SUSPENDED);
   });
 });
 
@@ -249,18 +286,23 @@ describe("product search", () => {
     product(I_BLOCKED, { name: "Blocked Cement", masterSku: "CEM-B" });
   });
 
-  it("finds orderable products of nearby shops, in stock first, with GST prices and labels only", async () => {
+  it("finds orderable products of nearby shops, with GST prices and labels only, never ones with 0 stock", async () => {
     const { status, body } = await getProducts(`projectId=${PROJECT}&q=ultratech opc`);
     expect(status).toBe(200);
-    expect(body.data.products.map((p: any) => [p.shopName, p.availability, p.price.withGst])).toEqual([
-      ["Big Radius Depot", "available", 46000],
-      ["Shree Cement Traders", "out", 48640],
-    ]);
-    expect(body.data.total).toBe(2);
+    // Shree's UltraTech has 0 stock: hidden until the shop adds some
+    expect(body.data.products.map((p: any) => [p.shopName, p.availability, p.price.withGst])).toEqual([["Big Radius Depot", "available", 46000]]);
+    expect(body.data.total).toBe(1);
+
+    // Stock comes in: it's back for builders
+    products.docs.find((p: any) => p.vendorId === NEAR && p.masterSku === "CEM-OPC53-ULT-50").status = "available";
+    const again = await getProducts(`projectId=${PROJECT}&q=ultratech opc`);
+    expect(again.body.data.products.map((p: any) => p.shopName)).toEqual(["Big Radius Depot", "Shree Cement Traders"]);
     // Q6: never the quantities
     const text = JSON.stringify(body);
     expect(text).not.toContain("qtyOnHand");
     expect(text).not.toContain("qtyReserved");
+    // nor the shop's own purchase price
+    expect(text).not.toContain("purchasePrice");
   });
 
   it("filters by category and by one shop", async () => {
@@ -272,22 +314,30 @@ describe("product search", () => {
     expect(one.body.data.products.map((p: any) => p.vendorId)).toEqual([FAR_BIG]);
   });
 
+  it("leaves out products of shops the builder isn't connected with", async () => {
+    links.docs.find((l: any) => l.vendorId === NEAR && l.clientId === COMPANY).status = "requested";
+    const { body } = await getProducts(`projectId=${PROJECT}`);
+    expect(body.data.products.map((p: any) => p.shopName)).toEqual(["Big Radius Depot"]);
+    const offers = await compare(`projectId=${PROJECT}&masterSku=cem-opc53-ult-50`);
+    expect(offers.body.data.offers.map((o: any) => o.shopName)).toEqual(["Big Radius Depot"]);
+  });
+
   it("refuses a shop that doesn't deliver here, and pages results", async () => {
     expect((await getProducts(`projectId=${PROJECT}&vendorId=${FAR_SMALL}`)).status).toBe(404);
     expect((await getProducts(`projectId=${PROJECT}&vendorId=${I_BLOCKED}`)).status).toBe(404);
-    const page = await getProducts(`projectId=${PROJECT}&limit=2&page=2`);
-    expect(page.body.data).toMatchObject({ page: 2, limit: 2, total: 3, hasMore: false });
+    const page = await getProducts(`projectId=${PROJECT}&limit=1&page=2`);
+    // 2 in stock (the 0-stock UltraTech is hidden), so page 2 of 1 has nothing
+    expect(page.body.data).toMatchObject({ page: 2, limit: 1, total: 2, hasMore: false });
     expect(page.body.data.products).toHaveLength(1);
   });
 
-  it("compares one item across shops, cheapest first and out-of-stock last", async () => {
+  it("compares one item across shops that have it in stock, cheapest first", async () => {
     product(NEAR, { qtyOnHand: 100, price: { amount: 35000, gstRate: 28, inclGst: false } }); // ₹448 with GST
     const { status, body } = await compare(`projectId=${PROJECT}&masterSku=cem-opc53-ult-50`);
     expect(status).toBe(200);
     expect(body.data.offers.map((o: any) => [o.shopName, o.price.withGst, o.availability])).toEqual([
       ["Shree Cement Traders", 44800, "available"],
       ["Big Radius Depot", 46000, "available"],
-      ["Shree Cement Traders", 48640, "out"],
     ]);
     expect(body.data).toMatchObject({ masterSku: "CEM-OPC53-ULT-50", lowest: 44800, highest: 46000, unit: "bags" });
   });

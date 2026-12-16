@@ -5,7 +5,9 @@ import * as staffModels from "@/lib/models/users/Staff";
 import { MaterialOrder, type IMaterialOrder } from "@/lib/models/Xsite/MaterialOrder";
 import { Vendor } from "@/lib/models/Xsite/Vendor";
 import { notifyOrderEvent } from "@/lib/services/orderNotifications";
-import { isCompanyManager, type OrderResult, type ServiceError } from "@/lib/services/orderService";
+import { accountName, isCompanyManager, type OrderResult, type ServiceError } from "@/lib/services/orderService";
+import { unitPriceWithGst } from "@/lib/services/orderTotals";
+import { orderMoney } from "@/lib/services/vendorPayments";
 import { recordReceivedOrder } from "@/lib/services/vendorLinks";
 import { roundQty } from "@/lib/services/vendorStock";
 import { logger } from "@/lib/utils/logger";
@@ -41,8 +43,8 @@ async function canReceive(session: UserSession): Promise<boolean> {
   return !!staff?.permissions?.includes("addMaterial");
 }
 
-/** Paise per unit including GST */
-export const unitPriceWithGst = (priceAtOrder: number, gstRate: number) => Math.round((priceAtOrder * (100 + gstRate)) / 100);
+/** Paise per unit including GST (kept here too for existing imports) */
+export { unitPriceWithGst };
 
 /** Splits a rupee amount over values in proportion, in whole paise, adding up exactly */
 export function splitAmount(totalRupees: number, values: number[]): number[] {
@@ -155,6 +157,8 @@ export async function receiveOrder(input: {
       perUnitCost: unitPriceWithGst(l.item.priceAtOrder, l.item.gstRate) / 100,
       contractor_name: vendor?.shopName ?? "Xsite shop",
       billingDate: now,
+      // Each delivery gets its own batch, so later payments to this shop reach only its material
+      mergeIfExists: false,
       ...(paymentStatus ? { paymentStatus, amountPaid: shares[i] } : {}),
       ...(commitmentDate ? { commitmentDate } : {}),
       ...(body.paidBy !== undefined ? { paidBy: body.paidBy } : {}),
@@ -174,10 +178,12 @@ export async function receiveOrder(input: {
     const failed: string[] = [];
     const newItems = order.items.map((item) => ({ ...item }));
     let addedValue = 0;
+    const batchIds: unknown[] = [];
     receiving.forEach((l, i) => {
       if (added.results[i]?.success) {
         newItems[l.index].qtyDelivered = roundQty((newItems[l.index].qtyDelivered ?? 0) + l.received);
         addedValue += values[i];
+        if (added.results[i]?.material?._id) batchIds.push(added.results[i].material!._id);
       } else failed.push(l.item.name);
     });
     if (addedValue === 0) {
@@ -189,9 +195,15 @@ export async function receiveOrder(input: {
     const status = allIn ? "received" : "partially_received";
     const firstReceipt = order.items.every((i) => !(i.qtyDelivered ?? 0));
     const paidBefore = order.payment?.amountPaid ?? 0;
-    const paidNow = paymentStatus ? Math.round(amountPaid * 100) : 0;
+    // "Paid in full" also covers the shop's delivery charge, which isn't part of any material's cost
+    const deliveryPaid = paymentStatus === "full" && firstReceipt ? (order.totals.delivery ?? 0) : 0;
+    const paidNow = paymentStatus ? Math.round(amountPaid * 100) + deliveryPaid : 0;
     const amountPaidTotal = Math.min(order.totals.grand, paidBefore + paidNow);
-    const payStatus = amountPaidTotal >= order.totals.grand ? "paid" : amountPaidTotal > 0 ? "partial" : "unpaid";
+    const payStatus = orderMoney({ status, items: newItems, totals: order.totals, payment: { amountPaid: amountPaidTotal } }).paymentStatus;
+    const paymentEntry =
+      amountPaidTotal > paidBefore
+        ? { amount: amountPaidTotal - paidBefore, atReceipt: true, at: new Date(), byUserId: session.loginUserId, byName: await accountName(session) }
+        : null;
     const photos = Array.isArray(body.materialImages)
       ? (body.materialImages as { url?: unknown; publicId?: unknown }[])
           .filter((p) => typeof p?.url === "string" && /^https:\/\//.test(p.url as string))
@@ -216,6 +228,8 @@ export async function receiveOrder(input: {
         },
         $push: {
           materialActivityIds: { $each: added.activityIds },
+          materialBatchIds: { $each: batchIds },
+          ...(paymentEntry ? { "payment.history": paymentEntry } : {}),
           timeline: {
             status,
             at: new Date(),
@@ -254,7 +268,7 @@ export async function receiveOrder(input: {
 }
 
 type AddStockOutcome =
-  | { ok: true; results: { success: boolean; error?: string }[]; activityIds: string[] }
+  | { ok: true; results: { success: boolean; error?: string; material?: { _id?: unknown } }[]; activityIds: string[] }
   | { ok: false; status: number; message: string };
 
 /** Runs the existing Add Stock handler (POST /api/material) with the builder's sign-in */
@@ -268,7 +282,7 @@ async function callAddStock(original: Request, items: unknown[]): Promise<AddSto
   const res = await POST(new NextRequest(new URL("/api/material", original.url), { method: "POST", headers, body: JSON.stringify(items) }));
   const json = (await res.json().catch(() => ({}))) as {
     success?: boolean;
-    results?: { success: boolean; error?: string }[];
+    results?: { success: boolean; error?: string; material?: { _id?: unknown } }[];
     activityIds?: string[];
     message?: string;
     error?: string;
