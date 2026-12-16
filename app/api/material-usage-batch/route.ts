@@ -15,6 +15,7 @@ import {
   safeRedisDelCache,
   safeRedisKeysCache 
 } from "@/lib/utils/redis-helpers";
+import { withoutUsedUp } from "@/lib/services/materialStock";
 
 // Local types matching MaterialSchema
 type Specs = Record<string, unknown>;
@@ -347,47 +348,66 @@ export const POST = async (req: NextRequest | Request) => {
       }
     }
 
-    // Perform batch updates
-    const bulkOperations: any[] = [];
-
-    // Update available quantities
+    // One update for the whole request: every material's stock check is part of
+    // its condition, so either all materials are used or none, and two requests
+    // at the same moment can never take a batch below 0.
+    const quantityByBatch = new Map<string, number>();
     for (const update of materialUpdates) {
-      bulkOperations.push({
-        updateOne: {
-          filter: { _id: new Types.ObjectId(projectId) },
-          update: {
-            $inc: {
-              "MaterialAvailable.$[elem].qnt": -update.quantity,
-            },
-          },
-          arrayFilters: [{ "elem._id": new Types.ObjectId(update.materialId) }],
-        },
-      });
+      quantityByBatch.set(String(update.materialId), (quantityByBatch.get(String(update.materialId)) ?? 0) + update.quantity);
     }
-
-    // Add used materials
-    bulkOperations.push({
-      updateOne: {
-        filter: { _id: new Types.ObjectId(projectId) },
-        update: {
-          $push: {
-            MaterialUsed: { $each: usedMaterials },
+    const batchIds = [...quantityByBatch.keys()];
+    for (const id of batchIds) {
+      const available = (project.MaterialAvailable || []).find((m: MaterialSubdoc) => String(m._id) === id) as MaterialSubdoc | undefined;
+      const wanted = quantityByBatch.get(id)!;
+      if (available && Number(available.qnt || 0) < wanted) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Insufficient quantity available for ${available.name}. Available: ${Number(available.qnt || 0)}, Requested: ${wanted}`,
           },
-        },
-      },
+          { status: 400 }
+        );
+      }
+    }
+    const inc: Record<string, number> = {};
+    const arrayFilters: Record<string, unknown>[] = [];
+    const stockChecks: Record<string, unknown>[] = [];
+    batchIds.forEach((id, i) => {
+      const quantity = quantityByBatch.get(id)!;
+      inc[`MaterialAvailable.$[b${i}].qnt`] = -quantity;
+      arrayFilters.push({ [`b${i}._id`]: new Types.ObjectId(id) });
+      stockChecks.push({ MaterialAvailable: { $elemMatch: { _id: new Types.ObjectId(id), qnt: { $gte: quantity } } } });
     });
 
-    console.log(`\n🔄 Executing ${bulkOperations.length} database operations...`);
+    console.log(`\n🔄 Using ${batchIds.length} batches in one update...`);
 
-    // Execute bulk operations
-    await Projects.bulkWrite(bulkOperations);
+    const used = await Projects.updateOne(
+      { _id: new Types.ObjectId(projectId), $and: stockChecks },
+      { $inc: inc, $push: { MaterialUsed: { $each: usedMaterials } } },
+      { arrayFilters }
+    );
 
-    // Clean up: remove materials with 0 or negative quantity
+    if (used.modifiedCount === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Insufficient quantity available. Some of this stock was used meanwhile; please refresh and try again.",
+        },
+        { status: 400 }
+      );
+    }
+
+    // Clean up only the batches used here. A used-up batch with a payment status
+    // stays (at 0), so its due can still be paid and its payments still read.
     const cleanedProject = await Projects.findByIdAndUpdate(
       projectId,
       {
         $pull: {
-          MaterialAvailable: { qnt: { $lte: 0 } },
+          MaterialAvailable: {
+            _id: { $in: batchIds.map((id) => new Types.ObjectId(id)) },
+            qnt: { $lte: 0 },
+            paymentStatus: null,
+          },
         },
       },
       { new: true }
@@ -623,7 +643,7 @@ export const POST = async (req: NextRequest | Request) => {
           projectId: cleanedProject?._id,
           sectionId: sectionId,
           miniSectionId: miniSectionId,
-          materialAvailable: cleanedProject?.MaterialAvailable,
+          materialAvailable: withoutUsedUp(cleanedProject?.MaterialAvailable),
           materialUsed: cleanedProject?.MaterialUsed,
           usedMaterials: usedMaterials,
           totalCostOfUsedMaterials: totalCostOfUsedMaterials,

@@ -10,6 +10,16 @@ import {
   invalidateCachePattern,
   safeRedisDelCache
 } from "@/lib/utils/redis-helpers";
+import { withoutUsedUp } from "@/lib/services/materialStock";
+
+/** The batch's quantity as it is now, for the "not enough left" message */
+const readBatchQuantity = async (projectId: string, materialId: string): Promise<number> => {
+  const p = (await Projects.findOne(
+    { _id: new Types.ObjectId(projectId) },
+    { MaterialAvailable: { $elemMatch: { _id: new Types.ObjectId(materialId) } } }
+  ).lean()) as { MaterialAvailable?: { qnt?: number }[] } | null;
+  return Number(p?.MaterialAvailable?.[0]?.qnt ?? 0);
+};
 
 // Local types matching MaterialSchema
 type Specs = Record<string, unknown>;
@@ -458,9 +468,13 @@ export const POST = async (req: NextRequest) => {
 
     console.log('\n🔄 Updating database...');
 
-    // Use findByIdAndUpdate with $inc and array operations
-    const updatedProject = await Projects.findByIdAndUpdate(
-      projectId,
+    // The stock check is the update's own condition, so two usages at the same
+    // moment can never take the batch below 0.
+    const updatedProject = await Projects.findOneAndUpdate(
+      {
+        _id: new Types.ObjectId(projectId),
+        MaterialAvailable: { $elemMatch: { _id: new Types.ObjectId(materialId), qnt: { $gte: qnt } } },
+      },
       {
         $inc: {
           "MaterialAvailable.$[elem].qnt": -qnt,
@@ -481,30 +495,31 @@ export const POST = async (req: NextRequest) => {
     );
 
     if (!updatedProject) {
-      console.error("❌ Failed to update project");
+      const latest = await readBatchQuantity(projectId, materialId);
       return NextResponse.json(
         {
           success: false,
-          error: "Failed to update project",
+          error: `Insufficient quantity available. Available: ${latest}, Requested: ${qnt}`,
         },
-        { status: 500 }
+        { status: 400 }
       );
     }
 
     console.log('✅ Database updated');
 
-    // Clean up: remove materials with 0 or negative quantity
+    // Clean up only the batch used here. A used-up batch with a payment status
+    // stays (at 0), so its due can still be paid and its payments still read.
     const cleanedProject = await Projects.findByIdAndUpdate(
       projectId,
       {
         $pull: {
-          MaterialAvailable: { qnt: { $lte: 0 } },
+          MaterialAvailable: { _id: new Types.ObjectId(materialId), qnt: { $lte: 0 }, paymentStatus: null },
         },
       },
       { new: true }
     );
 
-    console.log('✅ Cleaned up materials with 0 quantity');
+    console.log('✅ Cleaned up the used batch if it is finished and untracked');
 
     // Invalidate caches
     console.log('\n🗑️ Invalidating caches...');
@@ -525,7 +540,7 @@ export const POST = async (req: NextRequest) => {
           projectId: cleanedProject?._id,
           sectionId: sectionId,
           miniSectionId: miniSectionId,
-          materialAvailable: cleanedProject?.MaterialAvailable,
+          materialAvailable: withoutUsedUp(cleanedProject?.MaterialAvailable),
           materialUsed: cleanedProject?.MaterialUsed,
           usedMaterial: usedClone,
           spent: cleanedProject?.spent,
