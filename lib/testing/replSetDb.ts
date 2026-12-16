@@ -43,7 +43,7 @@ export function holdReadsUntilAll(modelName: string, count: number): () => void 
   let arrived = 0;
   let release: () => void = () => undefined;
   const allArrived = new Promise<void>((resolve) => (release = resolve));
-  QueryProto.exec = async function (this: mongoose.Query<unknown, unknown>, ...args: unknown[]) {
+  QueryProto.exec = async function (this: mongoose.Query<unknown, unknown> & { op?: string }, ...args: unknown[]) {
     const isRead = ["findOne", "find"].includes(this.op ?? "");
     if (isRead && this.model?.modelName === modelName && arrived < count) {
       const result = await originalExec.apply(this, args);
@@ -73,7 +73,7 @@ export function pauseAfterRead(modelName: string, nth = 1) {
   let open: () => void = () => undefined;
   const reached = new Promise<void>((resolve) => (markReached = resolve));
   const gate = new Promise<void>((resolve) => (open = resolve));
-  QueryProto.exec = async function (this: mongoose.Query<unknown, unknown>, ...args: unknown[]) {
+  QueryProto.exec = async function (this: mongoose.Query<unknown, unknown> & { op?: string }, ...args: unknown[]) {
     const isRead = ["findOne", "find"].includes(this.op ?? "");
     if (isRead && this.model?.modelName === modelName && ++seen === nth) {
       const result = await originalExec.apply(this, args);

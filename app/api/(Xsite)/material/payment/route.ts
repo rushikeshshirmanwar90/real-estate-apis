@@ -105,7 +105,9 @@ export const POST = async (request: NextRequest) => {
     // changed in between (another payment, a purchase merged in, an edit).
     // On a change, read again and retry; after 3 tries answer 409.
     type Attempt =
-      | { kind: "notFound" | "noTargets" | "alreadyPaid" }
+      | { kind: "notFound" }
+      | { kind: "noTargets" }
+      | { kind: "alreadyPaid" }
       | {
           kind: "saved";
           project: any;
