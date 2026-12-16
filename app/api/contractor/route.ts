@@ -305,6 +305,8 @@ export const POST = async (req: NextRequest) => {
   }
 };
 
+const PAYMENT_TYPES = ["daily", "weekly", "monthly", "advance", "final"];
+
 // PATCH - Record payouts or update contractor status
 export const PATCH = async (req: NextRequest) => {
   let session: Session;
@@ -336,7 +338,7 @@ export const PATCH = async (req: NextRequest) => {
     const contractorModule = await import("@/lib/models/Xsite/Contractor");
     const ContractorModel = contractorModule.Contractor as Model<ContractorDocument>;
 
-    const contractor = await ContractorModel.findById(contractorId);
+    let contractor = await ContractorModel.findById(contractorId);
     if (!contractor) {
       return errorResponse("Contractor not found", 404);
     }
@@ -369,33 +371,42 @@ export const PATCH = async (req: NextRequest) => {
         commitmentDate = parsed;
       }
 
-      // Initialize payments array if not present
-      if (!contractor.payments) {
-        contractor.payments = [];
+      if (!PAYMENT_TYPES.includes(paymentType)) {
+        return errorResponse(`Payment type must be one of: ${PAYMENT_TYPES.join(", ")}`, 400);
       }
 
-      // Push new payment
-      contractor.payments.push({
+      // One write that adds the payment and works out totalPaid from all the
+      // payments stored at that moment, so a payment saved at the same moment
+      // is never lost (problem 5). A final payment completes the contract.
+      const newPayment = {
+        _id: new Types.ObjectId(),
         amount: Number(amount),
         paymentType,
         notes: notes || "",
         paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
-      });
-
-      // Recalculate totalPaid
-      contractor.totalPaid = contractor.payments.reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
-
-      // If it is a final payment, automatically complete the contractor
-      if (paymentType === "final") {
-        contractor.status = "completed";
+      };
+      const saved = await ContractorModel.findOneAndUpdate(
+        { _id: contractor._id },
+        [
+          { $set: { payments: { $concatArrays: [{ $ifNull: ["$payments", []] }, [{ $literal: newPayment }]] } } },
+          {
+            $set: {
+              totalPaid: { $sum: "$payments.amount" },
+              ...(paymentType === "final" ? { status: "completed" } : {}),
+              updatedAt: "$$NOW",
+            },
+          },
+        ],
+        { new: true }
+      );
+      if (!saved) {
+        return errorResponse("Contractor not found", 404);
       }
-
-      contractor.markModified("payments");
-      await contractor.save();
+      contractor = saved;
       console.log(`✅ Recorded payment of ₹${amount} for contractor ${contractor._id}. Total Paid: ₹${contractor.totalPaid}`);
 
       if (attribution.value) {
-        const recordedPayment = contractor.payments[contractor.payments.length - 1];
+        const recordedPayment = newPayment;
         const staffModule = await import("@/lib/models/users/Staff");
         const StaffModel = staffModule.Staff as Model<StaffDocument>;
         const staffDoc = await StaffModel.findById(contractor.staffId).select("firstName lastName");
