@@ -4,6 +4,19 @@ import { Projects } from "@/lib/models/Project";
 import { NextRequest, NextResponse } from "next/server";
 import { Types } from "mongoose";
 import { checkValidClient, authStatus, type Session } from "@/lib/auth";
+import { withOptionalTransaction } from "@/lib/utils/transaction-helper";
+import { invalidateCachePattern, safeRedisDelCache } from "@/lib/utils/redis-helpers";
+import {
+  BATCH_STATE_FIELDS,
+  ConflictError,
+  hasMovedStock,
+  isMovedIn,
+  isUsedUp,
+  isWriteConflict,
+  retryOnConflict,
+  unchangedSince,
+  vendorKey,
+} from "@/lib/services/materialStock";
 
 type Specs = Record<string, unknown>;
 
@@ -16,6 +29,18 @@ type MaterialSubdoc = {
   perUnitCost: number;
   totalCost: number;
 };
+
+type TransferAttempt =
+  | { kind: "answer"; response: NextResponse }
+  | { kind: "moved"; fromName: string; toName: string; perUnitCost: number; transferCost: number };
+
+const refuse = (message: string, status: number): TransferAttempt => ({
+  kind: "answer",
+  response: NextResponse.json({ success: false, message }, { status }),
+});
+
+/** The new site's batch changed between the read and the write */
+class TargetChanged extends Error {}
 
 // POST: Transfer material from one project to another
 export const POST = async (req: NextRequest | Request) => {
@@ -91,190 +116,207 @@ export const POST = async (req: NextRequest | Request) => {
       );
     }
 
-    // Find both projects
-    const [fromProject, toProject] = await Promise.all([
-      Projects.findOne({ _id: new Types.ObjectId(fromProjectId), clientId: new Types.ObjectId(clientId) }),
-      Projects.findOne({ _id: new Types.ObjectId(toProjectId), clientId: new Types.ObjectId(clientId) })
-    ]);
-
-    if (!fromProject) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Source project not found",
-        },
-        { status: 404 }
-      );
-    }
-
-    if (!toProject) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Target project not found",
-        },
-        { status: 404 }
-      );
-    }
-
-    // Find the material variant in the source project
-    const materialIndex = fromProject.MaterialAvailable?.findIndex((m: MaterialSubdoc) => 
-      String(m._id) === variantId
-    );
-
-    if (materialIndex === -1 || materialIndex === undefined) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Material variant not found in source project",
-        },
-        { status: 404 }
-      );
-    }
-
-    const sourceMaterial = fromProject.MaterialAvailable[materialIndex] as MaterialSubdoc;
-
-    // Check if enough quantity is available
-    if (sourceMaterial.qnt < quantity) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: `Insufficient quantity. Available: ${sourceMaterial.qnt} ${unit}, Requested: ${quantity} ${unit}`,
-        },
-        { status: 400 }
-      );
-    }
-
-    // Calculate costs
-    const perUnitCost = sourceMaterial.perUnitCost || 0;
-    const transferCost = perUnitCost * quantity;
-
-    console.log('\n💰 TRANSFER COST CALCULATION:');
-    console.log('  - Per-unit cost:', perUnitCost);
-    console.log('  - Transfer quantity:', quantity);
-    console.log('  - Transfer cost:', transferCost);
-
-    // Start transaction-like operations
+    // ── Move the stock ────────────────────────────────────────────────────
+    // The old site keeps the vendor's bill and payments: its quantity and cost
+    // go down as today, and the original bill is saved once in billAmount
+    // (rule A). The new site gets the stock and its cost, with billAmount 0
+    // (rule C). Both writes run in one transaction where the database supports
+    // it; without one, the old site is put back if the new site fails (rule H).
+    // Each write checks the batch still has the values read (rule G).
+    const qty = Number(quantity);
+    let outcome: TransferAttempt;
     try {
-      // 1. Update source project - reduce quantity or remove material
-      if (sourceMaterial.qnt === quantity) {
-        // Remove the material completely
-        fromProject.MaterialAvailable.splice(materialIndex, 1);
-        console.log('  - Removing material completely from source project');
-      } else {
-        // Reduce quantity and total cost
-        const newQuantity = sourceMaterial.qnt - quantity;
-        const newTotalCost = sourceMaterial.totalCost - transferCost;
-        
-        fromProject.MaterialAvailable[materialIndex].qnt = newQuantity;
-        fromProject.MaterialAvailable[materialIndex].totalCost = newTotalCost;
-        
-        console.log('  - Reducing quantity in source project:', newQuantity);
-        console.log('  - New total cost in source project:', newTotalCost);
-      }
+      outcome = await retryOnConflict<TransferAttempt>(async () => {
+        const [fromProject, toProject] = (await Promise.all([
+          Projects.findOne({ _id: new Types.ObjectId(fromProjectId), clientId: new Types.ObjectId(clientId) }).lean(),
+          Projects.findOne({ _id: new Types.ObjectId(toProjectId), clientId: new Types.ObjectId(clientId) }).lean(),
+        ])) as any[];
 
-      // Reduce spent amount from source project
-      fromProject.spent = (fromProject.spent || 0) - transferCost;
+        if (!fromProject) return refuse("Source project not found", 404);
+        if (!toProject) return refuse("Target project not found", 404);
 
-      // 2. Update target project - add material or merge with existing
-      toProject.MaterialAvailable = toProject.MaterialAvailable || [];
-      
-      // ✅ ZERO-TOLERANCE PRICE POLICY: Check if same material exists with EXACT same price
-      // Materials merge ONLY if name, unit, specs, AND price are identical
-      const existingIndex = toProject.MaterialAvailable.findIndex((m: MaterialSubdoc) => {
-        try {
-          const nameMatch = m.name === materialName;
-          const unitMatch = m.unit === unit;
-          const specsMatch = JSON.stringify(m.specs || {}) === JSON.stringify(specs);
-          const priceMatch = Number(m.perUnitCost || 0) === Number(perUnitCost);
-          
-          console.log('  🔍 Transfer Merge Check:');
-          console.log('    - Name match:', nameMatch, `(${m.name} vs ${materialName})`);
-          console.log('    - Unit match:', unitMatch, `(${m.unit} vs ${unit})`);
-          console.log('    - Specs match:', specsMatch);
-          console.log('    - Price match:', priceMatch, `(₹${m.perUnitCost} vs ₹${perUnitCost})`);
-          
-          // ALL criteria must match for merging (including price)
-          const perfectMatch = nameMatch && unitMatch && specsMatch && priceMatch;
-          
-          if (nameMatch && unitMatch && specsMatch && !priceMatch) {
-            console.log('    🚫 PRICE MISMATCH: Same material with different price found');
-            console.log('    📦 Will create separate entry to maintain price separation');
-          }
-          
-          return perfectMatch;
-        } catch {
-          return false;
+        // Find the material variant in the source project
+        const sourceIndex = (fromProject.MaterialAvailable || []).findIndex((m: any) => String(m._id) === String(variantId));
+        if (sourceIndex < 0) return refuse("Material variant not found in source project", 404);
+        const source = fromProject.MaterialAvailable[sourceIndex];
+
+        // Check if enough quantity is available
+        if (!(Number(source.qnt) >= qty)) {
+          return refuse(`Insufficient quantity. Available: ${source.qnt} ${unit}, Requested: ${qty} ${unit}`, 400);
         }
-      });
 
-      if (existingIndex >= 0) {
-        // ✅ MERGE WITH IDENTICAL MATERIAL (same price, so no averaging needed)
-        const existing = toProject.MaterialAvailable[existingIndex] as MaterialSubdoc;
-        const oldQnt = existing.qnt || 0;
-        const oldTotalCost = existing.totalCost || 0;
-        const newQnt = oldQnt + quantity;
-        const newTotalCost = oldTotalCost + transferCost;
-        // Keep the same per-unit cost (since prices are identical)
-        const samePerUnitCost = existing.perUnitCost || 0;
+        // Calculate costs
+        const perUnitCost = Number(source.perUnitCost) || 0;
+        const transferCost = perUnitCost * qty;
+        console.log('💰 Transfer:', { perUnitCost, qty, transferCost });
 
-        existing.qnt = newQnt;
-        existing.perUnitCost = samePerUnitCost; // No price averaging - prices are identical
-        existing.totalCost = newTotalCost;
-
-        console.log('  ✅ Merging with identical material in target project');
-        console.log('    - New quantity in target:', newQnt);
-        console.log('    - Keeping same per-unit cost:', samePerUnitCost, '(no averaging needed)');
-        console.log('    - New total cost:', newTotalCost);
-      } else {
-        // Add as new material
-        const newMaterial: MaterialSubdoc = {
-          _id: new Types.ObjectId(),
-          name: materialName,
-          unit,
-          specs: specs || {},
-          qnt: quantity,
-          perUnitCost,
-          totalCost: transferCost,
+        // ── 1. Old site ──
+        const firstMoveOut = !hasMovedStock(source);
+        const oldTotalCost = Number(source.totalCost) || 0;
+        const newTotalCost = Math.max(0, oldTotalCost - transferCost);
+        // A batch moved out entirely is kept at 0 when it has a payment status
+        // (its due and payments stay readable, rule E); an untracked one is removed.
+        const removeBatch = Number(source.qnt) - qty <= 0 && source.paymentStatus == null;
+        const sourceFilter = {
+          _id: fromProject._id,
+          MaterialAvailable: { $elemMatch: unchangedSince(source, BATCH_STATE_FIELDS) },
+        };
+        const sourceUpdate = removeBatch
+          ? { $pull: { MaterialAvailable: { _id: source._id } }, $inc: { spent: -transferCost } }
+          : {
+              $set: {
+                "MaterialAvailable.$[b].qnt": Number(source.qnt) - qty,
+                "MaterialAvailable.$[b].totalCost": newTotalCost,
+                // The original bill, saved once: the vendor is still owed all of it here
+                ...(firstMoveOut ? { "MaterialAvailable.$[b].billAmount": oldTotalCost } : {}),
+              },
+              $inc: { spent: -transferCost },
+            };
+        // Puts the old site back exactly, for a database without transactions
+        const undoSource = async () => {
+          if (removeBatch) {
+            await Projects.collection.updateOne(
+              { _id: fromProject._id },
+              { $push: { MaterialAvailable: { $each: [source], $position: sourceIndex } } as any, $inc: { spent: transferCost } }
+            );
+          } else {
+            await Projects.collection.updateOne(
+              { _id: fromProject._id },
+              {
+                $inc: { "MaterialAvailable.$[b].qnt": qty, "MaterialAvailable.$[b].totalCost": oldTotalCost - newTotalCost, spent: transferCost },
+                // The batch's own updatedAt goes back too, so it reads as never changed
+                ...(source.updatedAt ? { $set: { "MaterialAvailable.$[b].updatedAt": source.updatedAt } } : {}),
+                ...(firstMoveOut || !source.updatedAt
+                  ? {
+                      $unset: {
+                        ...(firstMoveOut ? { "MaterialAvailable.$[b].billAmount": "" } : {}),
+                        ...(!source.updatedAt ? { "MaterialAvailable.$[b].updatedAt": "" } : {}),
+                      },
+                    }
+                  : {}),
+              },
+              { arrayFilters: [{ "b._id": source._id }] }
+            );
+          }
         };
 
-        toProject.MaterialAvailable.push(newMaterial);
-        console.log('  - Adding as new material to target project');
+        // ── 2. New site ──
+        // Merges only with stock that also arrived by transfer, from the same
+        // vendor at the same price, that still has stock (rules C and 4)
+        const sameMovedInStock = (toProject.MaterialAvailable || []).find(
+          (m: any) =>
+            isMovedIn(m) &&
+            !isUsedUp(m) &&
+            m.name === materialName &&
+            m.unit === unit &&
+            JSON.stringify(m.specs || {}) === JSON.stringify(specs) &&
+            Number(m.perUnitCost || 0) === perUnitCost &&
+            vendorKey(m.contractor_name) === vendorKey(source.contractor_name)
+        );
+
+        try {
+          return await withOptionalTransaction(async (session) => {
+            const takenOut = await Projects.updateOne(sourceFilter, sourceUpdate, {
+              ...(removeBatch ? {} : { arrayFilters: [{ "b._id": source._id }] }),
+              ...(session ? { session } : {}),
+            });
+            if (takenOut.matchedCount === 0) return "conflict";
+
+            try {
+              if (sameMovedInStock) {
+                const added = await Projects.updateOne(
+                  { _id: toProject._id, MaterialAvailable: { $elemMatch: unchangedSince(sameMovedInStock, BATCH_STATE_FIELDS) } },
+                  {
+                    $inc: {
+                      "MaterialAvailable.$[b].qnt": qty,
+                      "MaterialAvailable.$[b].totalCost": transferCost,
+                      spent: transferCost,
+                    },
+                  },
+                  { arrayFilters: [{ "b._id": sameMovedInStock._id }], ...(session ? { session } : {}) }
+                );
+                if (added.matchedCount === 0) throw new TargetChanged();
+                console.log('  ✅ Merged with stock moved in earlier from the same vendor at the same price');
+              } else {
+                const arrived = {
+                  _id: new Types.ObjectId(),
+                  name: materialName,
+                  unit,
+                  specs: specs || {},
+                  qnt: qty,
+                  perUnitCost,
+                  totalCost: transferCost,
+                  // Nothing is owed for this stock here: its bill stays at the old site
+                  billAmount: 0,
+                  ...(source.contractor_name ? { contractor_name: source.contractor_name } : {}),
+                };
+                await Projects.updateOne(
+                  { _id: toProject._id },
+                  { $push: { MaterialAvailable: arrived }, $inc: { spent: transferCost } },
+                  session ? { session } : {}
+                );
+                console.log('  - Adding as new material to target project');
+              }
+            } catch (targetError) {
+              // With a transaction, throwing undoes the old site's change. Without
+              // one, put the old site back before reporting the error.
+              if (!session) await undoSource();
+              throw targetError;
+            }
+
+            return {
+              kind: "moved",
+              fromName: fromProject.name || fromProjectId,
+              toName: toProject.name || toProjectId,
+              perUnitCost,
+              transferCost,
+            } as TransferAttempt;
+          });
+        } catch (error) {
+          // The new site's batch changed meanwhile, or the transaction hit a
+          // write conflict: nothing was kept, so read again and retry
+          if (error instanceof TargetChanged || isWriteConflict(error)) return "conflict";
+          throw error;
+        }
+      });
+    } catch (error) {
+      if (error instanceof ConflictError) {
+        return NextResponse.json({ success: false, message: error.message }, { status: 409 });
       }
-
-      // Add spent amount to target project
-      toProject.spent = (toProject.spent || 0) + transferCost;
-
-      // 3. Save both projects
-      await Promise.all([
-        fromProject.save(),
-        toProject.save()
-      ]);
-
-      console.log('✅ Material transfer completed successfully');
-
-      return NextResponse.json(
-        {
-          success: true,
-          message: `Successfully transferred ${quantity} ${unit} of ${materialName} from ${fromProject.name || 'source project'} to ${toProject.name || 'target project'}`,
-          transfer: {
-            fromProject: fromProject.name || fromProjectId,
-            toProject: toProject.name || toProjectId,
-            material: materialName,
-            quantity,
-            unit,
-            transferCost,
-            perUnitCost
-          }
-        },
-        { status: 200 }
-      );
-
-    } catch (saveError) {
-      console.error('❌ Error saving projects during transfer:', saveError);
-      throw saveError;
+      throw error;
     }
 
+    if (outcome.kind === "answer") return outcome.response;
+
+    // Both sites' material lists and project answers changed
+    try {
+      for (const id of [fromProjectId, toProjectId]) {
+        await invalidateCachePattern(`material:${id}:*`);
+        await safeRedisDelCache(`project:${id}`);
+      }
+      await invalidateCachePattern(`projects:*`);
+    } catch (cacheError) {
+      console.error('⚠️ Cache invalidation after transfer failed (non-critical):', cacheError);
+    }
+
+    console.log('✅ Material transfer completed successfully');
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: `Successfully transferred ${qty} ${unit} of ${materialName} from ${outcome.fromName || 'source project'} to ${outcome.toName || 'target project'}`,
+        transfer: {
+          fromProject: outcome.fromName,
+          toProject: outcome.toName,
+          material: materialName,
+          quantity: qty,
+          unit,
+          transferCost: outcome.transferCost,
+          perUnitCost: outcome.perUnitCost,
+        },
+      },
+      { status: 200 }
+    );
   } catch (error: unknown) {
     console.error('❌ Material Transfer Error:', error);
 
