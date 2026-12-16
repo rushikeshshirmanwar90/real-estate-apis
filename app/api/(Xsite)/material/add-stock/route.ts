@@ -20,6 +20,16 @@ import {
   resolveActor,
   resolvePaymentAttribution,
 } from "@/lib/services/partnershipService";
+import {
+    BATCH_STATE_FIELDS,
+    ConflictError,
+    hasMovedStock,
+    isUsedUp,
+    movedMessage,
+    paymentStatusFor,
+    retryOnConflict,
+    unchangedSince,
+} from "@/lib/services/materialStock";
 
 // Vendor bill photo uploaded via POST /api/material/bill-upload. Only the hosted
 // URL travels with the material — never the image binary.
@@ -194,140 +204,227 @@ export async function POST(request: NextRequest) {
             commitmentDate = parsedCommitment;
         }
 
-        // Find the project containing this material
-        const project = await Projects.findOne({
-            'MaterialAvailable._id': new Types.ObjectId(materialId),
-            clientId: new Types.ObjectId(clientId)
+        // Read the picked batch, check it, and write. A merge writes only if the
+        // batch still has the values read, so a payment or edit at the same
+        // moment is never overwritten; on a change it reads again (rule G).
+        type AddAttempt =
+            | { kind: 'answer'; response: NextResponse }
+            | {
+                kind: 'saved';
+                project: any;
+                material: any;
+                attribution: Exclude<Awaited<ReturnType<typeof resolvePaymentAttribution>>, { ok: false }>;
+                updatedMaterial: any;
+                addedCost: number;
+                oldQuantity: number;
+                action: 'merged' | 'created';
+                newEntryReason?: 'cost' | 'vendor' | 'cost_and_vendor';
+                mergedPaymentStatus?: 'full' | 'partial' | 'unpaid';
+                mergedAmountPaid?: number;
+                newTotalCost: number;
+            };
+        const refuse = (error: string, status: number): AddAttempt => ({
+            kind: 'answer',
+            response: NextResponse.json({ success: false, error }, { status }),
         });
 
-        if (!project) {
-            return NextResponse.json(
-                { success: false, error: 'Material not found or you do not have permission to modify it' },
-                { status: 404 }
-            );
-        }
+        let outcome: AddAttempt;
+        try {
+            outcome = await retryOnConflict<AddAttempt>(async () => {
+                // Find the project containing this material
+                const project: any = await Projects.findOne({
+                    'MaterialAvailable._id': new Types.ObjectId(materialId),
+                    clientId: new Types.ObjectId(clientId)
+                }).lean();
 
-        // Find the specific material in the array
-        const materialIndex = project.MaterialAvailable.findIndex(
-            (m: any) => String(m._id) === materialId
-        );
+                if (!project) {
+                    return refuse('Material not found or you do not have permission to modify it', 404);
+                }
 
-        if (materialIndex === -1) {
-            return NextResponse.json(
-                { success: false, error: 'Material not found in project' },
-                { status: 404 }
-            );
-        }
+                const material: any = (project.MaterialAvailable || []).find(
+                    (m: any) => String(m._id) === materialId
+                );
+                if (!material) {
+                    return refuse('Material not found in project', 404);
+                }
 
-        const material = project.MaterialAvailable[materialIndex];
+                // Rule D: a used-up batch is kept only for its due; new stock never goes into it
+                if (isUsedUp(material)) {
+                    return refuse('This stock is used up. Add the new purchase as a new material instead.', 400);
+                }
+                // Rule B: stock moved to or from another site keeps its bill as it is
+                if (hasMovedStock(material)) {
+                    return refuse(movedMessage(material), 409);
+                }
 
-        const attribution = await resolvePaymentAttribution(project._id, paidBy);
-        if (!attribution.ok) {
-            return NextResponse.json(
-                { success: false, error: attribution.error },
-                { status: 400 }
-            );
-        }
+                const attribution = await resolvePaymentAttribution(project._id, paidBy);
+                if (!attribution.ok) {
+                    return refuse(attribution.error, 400);
+                }
 
-        // Store old values for logging
-        const oldQuantity = Number(material.qnt) || 0;
-        const oldTotalCost = Number(material.totalCost) || 0;
-        const oldPerUnitCost = Number(material.perUnitCost) || 0;
+                // Store old values for logging
+                const oldQuantity = Number(material.qnt) || 0;
+                const oldTotalCost = Number(material.totalCost) || 0;
+                const oldPerUnitCost = Number(material.perUnitCost) || 0;
 
-        console.log('\n📊 EXISTING MATERIAL:');
-        console.log('Quantity:', oldQuantity);
-        console.log('Per Unit Cost:', oldPerUnitCost);
-        console.log('Total Cost:', oldTotalCost);
-        console.log('Name:', material.name);
-        console.log('Unit:', material.unit);
-        console.log('Specs:', JSON.stringify(material.specs));
+                console.log('\n📊 EXISTING MATERIAL:');
+                console.log('Quantity:', oldQuantity);
+                console.log('Per Unit Cost:', oldPerUnitCost);
+                console.log('Total Cost:', oldTotalCost);
+                console.log('Name:', material.name);
+                console.log('Unit:', material.unit);
+                console.log('Specs:', JSON.stringify(material.specs));
 
-        let addedCost = 0;
-        let updatedMaterial: any;
-        let action: 'merged' | 'created' = 'merged';
-        let newEntryReason: 'cost' | 'vendor' | 'cost_and_vendor' | undefined = undefined;
+                // Check if per unit cost is different
+                const hasNewCost = perUnitCost !== undefined && perUnitCost !== null && perUnitCost >= 0;
+                const isDifferentCost = hasNewCost && Math.abs(perUnitCost - oldPerUnitCost) > 0.01; // Allow small floating point differences
 
-        // Check if per unit cost is different
-        const hasNewCost = perUnitCost !== undefined && perUnitCost !== null && perUnitCost >= 0;
-        const isDifferentCost = hasNewCost && Math.abs(perUnitCost - oldPerUnitCost) > 0.01; // Allow small floating point differences
+                // Check if vendor/contractor is different
+                const incomingVendor = (contractor_name || '').trim().toLowerCase();
+                const existingVendor = (material.contractor_name || '').trim().toLowerCase();
+                const isDifferentVendor = incomingVendor !== '' && incomingVendor !== existingVendor;
 
-        // Check if vendor/contractor is different
-        const incomingVendor = (contractor_name || '').trim().toLowerCase();
-        const existingVendor = (material.contractor_name || '').trim().toLowerCase();
-        const isDifferentVendor = incomingVendor !== '' && incomingVendor !== existingVendor;
+                if (isDifferentCost || isDifferentVendor) {
+                    // ✅ CREATE NEW MATERIAL ENTRY with different cost and/or vendor
+                    const newEntryReason: 'cost' | 'vendor' | 'cost_and_vendor' =
+                        isDifferentCost && isDifferentVendor ? 'cost_and_vendor' : isDifferentVendor ? 'vendor' : 'cost';
 
-        if (isDifferentCost || isDifferentVendor) {
-            // ✅ CREATE NEW MATERIAL ENTRY with different cost and/or vendor
-            if (isDifferentCost && isDifferentVendor) newEntryReason = 'cost_and_vendor';
-            else if (isDifferentVendor) newEntryReason = 'vendor';
-            else newEntryReason = 'cost';
+                    console.log('\n🆕 CREATING NEW MATERIAL ENTRY');
+                    console.log('Reason:', newEntryReason);
 
-            console.log('\n🆕 CREATING NEW MATERIAL ENTRY');
-            console.log('Reason:', newEntryReason);
-            console.log('Old Per Unit Cost:', oldPerUnitCost, '-> New Per Unit Cost:', perUnitCost);
-            console.log('Old Vendor:', material.contractor_name, '-> New Vendor:', contractor_name);
+                    const effectiveCost = hasNewCost ? perUnitCost : oldPerUnitCost;
+                    const newTotalCost = quantity * effectiveCost;
 
-            const effectiveCost = hasNewCost ? perUnitCost : oldPerUnitCost;
-            const newTotalCost = quantity * effectiveCost;
-            addedCost = newTotalCost;
+                    const newMaterial: any = {
+                        _id: new Types.ObjectId(),
+                        name: material.name,
+                        unit: material.unit,
+                        specs: material.specs || {},
+                        qnt: quantity,
+                        perUnitCost: effectiveCost,
+                        totalCost: newTotalCost,
+                        sectionId: material.sectionId,
+                        createdAt: new Date(),
+                        // Only record payment when the caller sent it; otherwise leave undefined.
+                        ...(hasPaymentInfo
+                            ? {
+                                paymentStatus: paymentStatus || 'unpaid',
+                                amountPaid: Number(amountPaid) || 0,
+                            }
+                            : {}),
+                        ...(billingDate ? { billingDate } : {}),
+                        // Left undefined when no bill was uploaded, so the UI shows no bill section.
+                        ...(billImages.length > 0 ? { billImages } : {}),
+                    };
 
-            const newMaterial: any = {
-                _id: new Types.ObjectId(),
-                name: material.name,
-                unit: material.unit,
-                specs: material.specs || {},
-                qnt: quantity,
-                perUnitCost: effectiveCost,
-                totalCost: newTotalCost,
-                sectionId: material.sectionId,
-                createdAt: new Date(),
-                // Only record payment when the caller sent it; otherwise leave undefined.
-                ...(hasPaymentInfo
-                    ? {
-                        paymentStatus: paymentStatus || 'unpaid',
-                        amountPaid: Number(amountPaid) || 0,
+                    // Set contractor_name if provided
+                    if (contractor_name && contractor_name.trim()) {
+                        newMaterial.contractor_name = contractor_name.trim();
                     }
-                    : {}),
-                ...(billingDate ? { billingDate } : {}),
-                // Left undefined when no bill was uploaded, so the UI shows no bill section.
-                ...(billImages.length > 0 ? { billImages } : {}),
-            };
 
-            // Set contractor_name if provided
-            if (contractor_name && contractor_name.trim()) {
-                newMaterial.contractor_name = contractor_name.trim();
+                    // A new batch is its own entry: pushing it can't overwrite anything
+                    const written = await Projects.updateOne(
+                        { _id: project._id },
+                        {
+                            $push: { MaterialAvailable: newMaterial },
+                            $inc: { spent: newTotalCost }
+                        }
+                    );
+                    if (written.matchedCount === 0) {
+                        throw new Error('Failed to create new material entry');
+                    }
+
+                    return {
+                        kind: 'saved', project, material, attribution, updatedMaterial: newMaterial,
+                        addedCost: newTotalCost, oldQuantity, action: 'created', newEntryReason, newTotalCost,
+                    };
+                }
+
+                // ✅ MERGE WITH EXISTING MATERIAL (Same cost or no cost provided, same vendor)
+                console.log('\n🔄 MERGING WITH EXISTING MATERIAL (Same Cost & Vendor)');
+
+                const newQuantity = oldQuantity + quantity;
+                const currentPerUnitCost = hasNewCost ? perUnitCost : oldPerUnitCost;
+                const addedCost = quantity * currentPerUnitCost;
+                const newTotalCost = oldTotalCost + addedCost;
+
+                const updatedMaterial: any = { ...material, qnt: newQuantity, totalCost: newTotalCost };
+                const setUpdate: Record<string, any> = {
+                    'MaterialAvailable.$[b].qnt': newQuantity,
+                    'MaterialAvailable.$[b].totalCost': newTotalCost,
+                };
+                if (hasNewCost) {
+                    setUpdate['MaterialAvailable.$[b].perUnitCost'] = updatedMaterial.perUnitCost = perUnitCost;
+                }
+
+                // If contractor_name supplied and matches existing, keep it updated (in case of casing fix)
+                if (contractor_name && contractor_name.trim()) {
+                    setUpdate['MaterialAvailable.$[b].contractor_name'] = updatedMaterial.contractor_name = contractor_name.trim();
+                }
+
+                // Accumulate the vendor payment across the merged batches and re-derive the
+                // overall status against the new combined total cost, so a fully-paid batch
+                // merged with an unpaid one correctly becomes "partial". Only do this when
+                // payment info exists on either side — otherwise the merged entry stays
+                // undefined (no payment recorded).
+                const existingHasPayment = material.paymentStatus != null || material.amountPaid != null;
+                let mergedPaymentStatus: 'full' | 'partial' | 'unpaid' | undefined;
+                let mergedAmountPaid: number | undefined;
+
+                if (hasPaymentInfo || existingHasPayment) {
+                    mergedAmountPaid = Number(material.amountPaid || 0) + (Number(amountPaid) || 0);
+                    mergedPaymentStatus = paymentStatusFor(newTotalCost, mergedAmountPaid);
+                    setUpdate['MaterialAvailable.$[b].amountPaid'] = updatedMaterial.amountPaid = mergedAmountPaid;
+                    setUpdate['MaterialAvailable.$[b].paymentStatus'] = updatedMaterial.paymentStatus = mergedPaymentStatus;
+                }
+
+                // A new batch's bill date supersedes the old one on merge (latest bill wins);
+                // when the new batch has no bill date the existing one is kept.
+                if (billingDate) {
+                    setUpdate['MaterialAvailable.$[b].billingDate'] = updatedMaterial.billingDate = billingDate;
+                }
+
+                // Bill photos accumulate instead of replacing — each merged batch had its
+                // own vendor bill, and all of them stay auditable on the stock entry.
+                const mergedBillImages = mergeBillImages(material.billImages, billImages);
+                if (mergedBillImages.length > 0) {
+                    setUpdate['MaterialAvailable.$[b].billImages'] = updatedMaterial.billImages = mergedBillImages;
+                }
+
+                const written = await Projects.updateOne(
+                    {
+                        _id: project._id,
+                        MaterialAvailable: { $elemMatch: unchangedSince(material, BATCH_STATE_FIELDS) }
+                    },
+                    {
+                        $set: setUpdate,
+                        $inc: { spent: addedCost }
+                    },
+                    { arrayFilters: [{ 'b._id': material._id }] }
+                );
+                if (written.matchedCount === 0) return 'conflict';
+
+                return {
+                    kind: 'saved', project, material, attribution, updatedMaterial, addedCost, oldQuantity,
+                    action: 'merged', mergedPaymentStatus, mergedAmountPaid, newTotalCost,
+                };
+            });
+        } catch (error) {
+            if (error instanceof ConflictError) {
+                return NextResponse.json({ success: false, error: error.message }, { status: 409 });
             }
+            throw error;
+        }
 
-            console.log('\n📦 NEW MATERIAL TO ADD:');
-            console.log(JSON.stringify(newMaterial, null, 2));
+        if (outcome.kind === 'answer') return outcome.response;
+        const {
+            project, material, attribution, updatedMaterial, addedCost, oldQuantity, action,
+            newEntryReason, mergedPaymentStatus, mergedAmountPaid, newTotalCost,
+        } = outcome;
 
-            // Use findByIdAndUpdate with $push to add new material
-            const updatedProject = await Projects.findByIdAndUpdate(
-                project._id,
-                {
-                    $push: { MaterialAvailable: newMaterial },
-                    $inc: { spent: addedCost }
-                },
-                { new: true }
-            );
-
-            if (!updatedProject) {
-                throw new Error('Failed to create new material entry');
-            }
-
-            // Find the newly created material in the updated project
-            updatedMaterial = updatedProject.MaterialAvailable.find(
-                (m: any) => String(m._id) === String(newMaterial._id)
-            );
-
-            if (!updatedMaterial) {
-                throw new Error('New material entry not found after creation');
-            }
-
-            action = 'created';
-
+        if (action === 'created') {
             // Track a payment commitment for this new batch when it's left partial/unpaid.
-            if (newMaterial.paymentStatus === 'partial' || newMaterial.paymentStatus === 'unpaid') {
+            if (updatedMaterial.paymentStatus === 'partial' || updatedMaterial.paymentStatus === 'unpaid') {
                 try {
                     await upsertCommitment({
                         clientId: project.clientId,
@@ -337,7 +434,7 @@ export async function POST(request: NextRequest) {
                         entityId: updatedMaterial._id,
                         entityLabel: material.name,
                         vendorName: contractor_name || undefined,
-                        amountDue: Math.max(0, addedCost - Number(newMaterial.amountPaid || 0)),
+                        amountDue: Math.max(0, addedCost - Number(updatedMaterial.amountPaid || 0)),
                         totalCost: addedCost,
                         // Guaranteed present — required above whenever paymentStatus is partial/unpaid.
                         commitmentDate: commitmentDate!,
@@ -346,140 +443,43 @@ export async function POST(request: NextRequest) {
                     console.error('⚠️ Payment commitment tracking failed for new batch (non-fatal):', commitmentError);
                 }
             }
-
-            console.log('\n✅ NEW MATERIAL CREATED:');
-            console.log('Material ID:', updatedMaterial._id);
-            console.log('Quantity:', updatedMaterial.qnt);
-            console.log('Per Unit Cost:', updatedMaterial.perUnitCost);
-            console.log('Total Cost:', updatedMaterial.totalCost);
-
-        } else {
-            // ✅ MERGE WITH EXISTING MATERIAL (Same cost or no cost provided, same vendor)
-            console.log('\n🔄 MERGING WITH EXISTING MATERIAL (Same Cost & Vendor)');
-
-            const newQuantity = oldQuantity + quantity;
-            const currentPerUnitCost = hasNewCost ? perUnitCost : oldPerUnitCost;
-            addedCost = quantity * currentPerUnitCost;
-            const newTotalCost = oldTotalCost + addedCost;
-
-            // Build $set update - also update contractor_name if provided and same
-            const setUpdate: Record<string, any> = {
-                'MaterialAvailable.$.qnt': newQuantity,
-                'MaterialAvailable.$.totalCost': newTotalCost,
-                ...(hasNewCost && { 'MaterialAvailable.$.perUnitCost': perUnitCost }),
-            };
-
-            // If contractor_name supplied and matches existing, keep it updated (in case of casing fix)
-            if (contractor_name && contractor_name.trim()) {
-                setUpdate['MaterialAvailable.$.contractor_name'] = contractor_name.trim();
-            }
-
-            // Accumulate the vendor payment across the merged batches and re-derive the
-            // overall status against the new combined total cost, so a fully-paid batch
-            // merged with an unpaid one correctly becomes "partial". Only do this when
-            // payment info exists on either side — otherwise the merged entry stays
-            // undefined (no payment recorded).
-            const existingHasPayment =
-                material.paymentStatus !== undefined || material.amountPaid !== undefined;
-            let mergedPaymentStatus: 'full' | 'partial' | 'unpaid' | undefined;
-            let mergedAmountPaid: number | undefined;
-
-            if (hasPaymentInfo || existingHasPayment) {
-                const oldAmountPaid = Number(material.amountPaid || 0);
-                mergedAmountPaid = oldAmountPaid + (Number(amountPaid) || 0);
-                mergedPaymentStatus =
-                    newTotalCost > 0 && mergedAmountPaid >= newTotalCost - 0.01
-                        ? 'full'
-                        : mergedAmountPaid > 0
-                            ? 'partial'
-                            : 'unpaid';
-
-                setUpdate['MaterialAvailable.$.amountPaid'] = mergedAmountPaid;
-                setUpdate['MaterialAvailable.$.paymentStatus'] = mergedPaymentStatus;
-            }
-
-            // A new batch's bill date supersedes the old one on merge (latest bill wins);
-            // when the new batch has no bill date the existing one is kept.
-            if (billingDate) {
-                setUpdate['MaterialAvailable.$.billingDate'] = billingDate;
-            }
-
-            // Bill photos accumulate instead of replacing — each merged batch had its
-            // own vendor bill, and all of them stay auditable on the stock entry.
-            const mergedBillImages = mergeBillImages(material.billImages, billImages);
-            if (mergedBillImages.length > 0) {
-                setUpdate['MaterialAvailable.$.billImages'] = mergedBillImages;
-            }
-
-            const updatedProject = await Projects.findOneAndUpdate(
-                {
-                    _id: project._id,
-                    'MaterialAvailable._id': new Types.ObjectId(materialId)
-                },
-                {
-                    $set: setUpdate,
-                    $inc: { spent: addedCost }
-                },
-                { new: true }
-            );
-
-            if (!updatedProject) {
-                throw new Error('Failed to update material');
-            }
-
-            // Find the updated material
-            updatedMaterial = updatedProject.MaterialAvailable.find(
-                (m: any) => String(m._id) === materialId
-            );
-
-            if (!updatedMaterial) {
-                throw new Error('Updated material not found');
-            }
-
+        } else if (mergedPaymentStatus) {
             // Track/clear the payment commitment for this batch against its
             // freshly-recomputed merged status. Never let a commitment-tracking
             // hiccup fail an otherwise-successful material merge.
-            if (mergedPaymentStatus) {
-                try {
-                    const mergedAmountDue = Math.max(0, newTotalCost - Number(mergedAmountPaid || 0));
-                    if (mergedPaymentStatus === 'full') {
-                        await autoResolveCommitment('material', updatedMaterial._id, 'paid_full');
-                    } else {
-                        if (commitmentDate) {
-                            // commitmentDate is guaranteed present here whenever the
-                            // incoming item's own paymentStatus is partial/unpaid
-                            // (validated above) — creates or updates the open commitment.
-                            await upsertCommitment({
-                                clientId: project.clientId,
-                                projectId: project._id,
-                                projectName: project.name,
-                                entityType: 'material',
-                                entityId: updatedMaterial._id,
-                                entityLabel: material.name,
-                                vendorName: contractor_name || material.contractor_name || undefined,
-                                amountDue: mergedAmountDue,
-                                totalCost: newTotalCost,
-                                commitmentDate,
-                            });
-                        } else {
-                            // The merge only became partial/unpaid because of the pre-existing
-                            // batch's debt (this incoming batch was fully paid or carried no
-                            // payment info) — no new date to record. Just refresh the amount
-                            // on any open commitment.
-                            await refreshCommitmentAmountIfActive('material', updatedMaterial._id, mergedAmountDue, newTotalCost);
-                        }
-                    }
-                } catch (commitmentError) {
-                    console.error('⚠️ Payment commitment tracking failed for merged batch (non-fatal):', commitmentError);
+            try {
+                const mergedAmountDue = Math.max(0, newTotalCost - Number(mergedAmountPaid || 0));
+                if (mergedPaymentStatus === 'full') {
+                    await autoResolveCommitment('material', updatedMaterial._id, 'paid_full');
+                } else if (commitmentDate) {
+                    // commitmentDate is guaranteed present here whenever the
+                    // incoming item's own paymentStatus is partial/unpaid
+                    // (validated above) — creates or updates the open commitment.
+                    await upsertCommitment({
+                        clientId: project.clientId,
+                        projectId: project._id,
+                        projectName: project.name,
+                        entityType: 'material',
+                        entityId: updatedMaterial._id,
+                        entityLabel: material.name,
+                        vendorName: contractor_name || material.contractor_name || undefined,
+                        amountDue: mergedAmountDue,
+                        totalCost: newTotalCost,
+                        commitmentDate,
+                    });
+                } else {
+                    // The merge only became partial/unpaid because of the pre-existing
+                    // batch's debt (this incoming batch was fully paid or carried no
+                    // payment info) — no new date to record. Just refresh the amount
+                    // on any open commitment.
+                    await refreshCommitmentAmountIfActive('material', updatedMaterial._id, mergedAmountDue, newTotalCost);
                 }
+            } catch (commitmentError) {
+                console.error('⚠️ Payment commitment tracking failed for merged batch (non-fatal):', commitmentError);
             }
-
-            console.log('\n✅ MATERIAL MERGED:');
-            console.log('New Quantity:', updatedMaterial.qnt);
-            console.log('Per Unit Cost:', updatedMaterial.perUnitCost);
-            console.log('New Total Cost:', updatedMaterial.totalCost);
-            console.log('Added Cost:', addedCost);
         }
+
+        console.log('\n✅ MATERIAL SAVED:', action, 'Quantity:', updatedMaterial.qnt, 'Added Cost:', addedCost);
 
         // Only this purchase's payment; earlier payments on a merged batch were
         // attributed when they were made
