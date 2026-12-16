@@ -352,8 +352,10 @@ export const GET = async (req: NextRequest) => {
       },
     });
 
-    // Sort materials
-    pipeline.push({ $sort: { "MaterialAvailable.sortField": sortOrder === "asc" ? 1 : -1 } });
+    // Sort materials. _id breaks ties (same date, or no date at all), so every page
+    // keeps one order and the app can join the pages without skipping or repeating a batch.
+    const direction = sortOrder === "asc" ? 1 : -1;
+    pipeline.push({ $sort: { "MaterialAvailable.sortField": direction, "MaterialAvailable._id": direction } });
 
     // ✅ NEW: Add pagination
     const skip = (page - 1) * limit;

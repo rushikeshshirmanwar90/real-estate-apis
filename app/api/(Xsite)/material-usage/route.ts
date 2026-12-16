@@ -171,9 +171,12 @@ export const GET = async (req: NextRequest) => {
       }
     });
 
+    // _id breaks ties (same date), so every page keeps one order and the app can
+    // join the pages without skipping or repeating an entry.
     pipeline.push({
       $sort: {
-        "MaterialUsed.sortField": sortOrder === "asc" ? 1 : -1
+        "MaterialUsed.sortField": sortOrder === "asc" ? 1 : -1,
+        "MaterialUsed._id": sortOrder === "asc" ? 1 : -1
       }
     });
 
