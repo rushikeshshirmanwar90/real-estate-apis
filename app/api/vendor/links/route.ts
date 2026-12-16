@@ -1,5 +1,4 @@
 import { NextRequest } from "next/server";
-import { catchUpSitePayments } from "@/lib/services/vendorPayments";
 import connect from "@/lib/db";
 import { requireVendor } from "@/lib/auth/vendorSession";
 import { listCustomerRequests, listCustomers } from "@/lib/services/vendorLinks";
@@ -19,8 +18,6 @@ export async function GET(req: NextRequest) {
 
   try {
     await connect();
-    // Payments made on the site's material page reach the shop's orders first (idempotent)
-    await catchUpSitePayments({ vendorId: session.vendorId });
     const [customers, requests] = await Promise.all([
       listCustomers(session.vendorId, req.nextUrl.searchParams.get("q") ?? undefined),
       listCustomerRequests(session.vendorId),

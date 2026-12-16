@@ -8,7 +8,6 @@
 
 const mockLogins: Record<string, any> = {};
 const mockAddStockBodies: any[] = [];
-const mockMaterialPayments: any[] = [];
 let mockBatchSeq = 0;
 
 jest.mock("@/lib/redis", () => ({ client: null, safeRedisOperation: async (_op: unknown, fallback: unknown) => fallback }));
@@ -34,11 +33,11 @@ jest.mock("@/app/api/(Xsite)/material/route", () => ({
     );
   }),
 }));
-jest.mock("@/app/api/(Xsite)/material/payment/route", () => ({
-  POST: jest.fn(async (req: Request) => {
-    mockMaterialPayments.push({ auth: req.headers.get("authorization"), body: await req.json() });
-    return new Response(JSON.stringify({ success: true }), { status: 200, headers: { "content-type": "application/json" } });
-  }),
+// Copying an order's payments to its site batches is tested on a real database
+// (orderSiteSync.test.ts); here only that each paid order is copied
+jest.mock("@/lib/services/orderSiteSync", () => ({
+  ...jest.requireActual("@/lib/services/orderSiteSync"),
+  syncOrderWithSite: jest.fn(async () => null),
 }));
 jest.mock("@/lib/models/Xsite/LoginUsers", () => {
   const q = (v: unknown) => {
@@ -131,8 +130,8 @@ import * as suppliersRoute from "@/app/api/suppliers/route";
 import * as supplierRoute from "@/app/api/suppliers/[vendorId]/route";
 import * as supplierPaymentsRoute from "@/app/api/suppliers/[vendorId]/payments/route";
 import * as customersRoute from "@/app/api/vendor/links/route";
-import { allocatePayment, orderMoney, syncOrderPaymentsFromSite } from "./vendorPayments";
-import * as vendorCustomerRoute from "@/app/api/vendor/customers/[clientId]/route";
+import { allocatePayment, orderMoney } from "./vendorPayments";
+import { syncOrderWithSite } from "./orderSiteSync";
 import { messagesFor } from "./orderNotifications";
 import { splitAmount, unitPriceWithGst } from "./orderReceive";
 import { clearVendorReports } from "./vendorTrust";
@@ -242,7 +241,6 @@ beforeEach(() => {
   resetMemoryRateLimits();
   (addStockRoute as jest.Mock).mockClear();
   mockAddStockBodies.length = 0;
-  mockMaterialPayments.length = 0;
   mockBatchSeq = 0;
   (PushNotificationService.sendToUsers as jest.Mock).mockClear();
   (PushNotificationService.sendToClientAdmins as jest.Mock).mockClear();
@@ -658,12 +656,8 @@ describe("paying shops", () => {
     expect(orderDoc(second).payment).toMatchObject({ status: "partial", amountPaid: 98600 });
     expect(orderDoc(second).payment.history).toEqual([expect.objectContaining({ amount: 98600, method: "upi", note: "GPay ref 123", byName: "owner" })]);
 
-    // The project's material batches got the same payment, with the builder's sign-in
-    expect(mockMaterialPayments.map((p) => p.body)).toEqual([
-      { projectId: PROJECT, clientId: COMPANY, materialIds: ["64b00000000000000000b001"], amountPaid: 5014 },
-      { projectId: PROJECT, clientId: COMPANY, materialIds: ["64b00000000000000000b002"], amountPaid: 986 },
-    ]);
-    expect(mockMaterialPayments[0].auth).toMatch(/^Bearer /);
+    // Each order's payment is then copied to its site batches
+    expect((syncOrderWithSite as jest.Mock).mock.calls.map((c) => c[0])).toEqual([first, second]);
     // and the shop hears about it
     expect(PushNotificationService.sendToUsers).toHaveBeenCalledWith(
       [SHOP],
@@ -709,64 +703,8 @@ describe("paying shops", () => {
     expect(orderDoc(id).payment.history).toEqual([expect.objectContaining({ amount: 306840, atReceipt: true })]);
   });
 
-  // The details page pays material batches directly (POST /api/material/payment)
-  const sitePays = (batchId: string, rupeesPaid: number) => {
-    const project = db.projects.docs.find((p: any) => String(p._id) === PROJECT);
-    project.MaterialAvailable = [
-      ...(project.MaterialAvailable ?? []).filter((m: any) => String(m._id) !== batchId),
-      { _id: batchId, amountPaid: rupeesPaid, paymentStatus: "partial" },
-    ];
-  };
-
-  it("carries a payment made on the details page to the shop's order, once", async () => {
-    const id = await orderAt("delivered", [{ productId: CEMENT, qty: 10 }]); // ₹4,864 goods + ₹150 delivery
-    await receive(id, { items: [{ productId: CEMENT, qtyReceived: 10 }], ...unpaid });
-    const batch = orderDoc(id).materialBatchIds[0];
-
-    sitePays(batch, 2000);
-    const applied = await syncOrderPaymentsFromSite({ clientId: COMPANY, projectId: PROJECT, batchIds: [batch] }, { byName: "owner", notify: true });
-    expect(applied).toEqual([expect.objectContaining({ orderId: id, amount: 200000 })]);
-    expect(orderDoc(id).payment).toMatchObject({ status: "partial", amountPaid: 200000 });
-    expect(orderDoc(id).payment.history).toEqual([expect.objectContaining({ amount: 200000, note: "Paid on the site's material page", byName: "owner" })]);
-    await new Promise((r) => setTimeout(r, 0)); // the shop is told in the background
-    expect(PushNotificationService.sendToUsers).toHaveBeenCalledWith(
-      [SHOP],
-      "Payment recorded",
-      expect.stringContaining("₹2,000"),
-      expect.objectContaining({ category: "vendor_customer" })
-    );
-
-    // Running again changes nothing
-    expect(await syncOrderPaymentsFromSite({ clientId: COMPANY, projectId: PROJECT })).toEqual([]);
-    expect(orderDoc(id).payment.history).toHaveLength(1);
-
-    // A second site payment adds only its share; never more than the order owes
-    sitePays(batch, 4864);
-    await syncOrderPaymentsFromSite({ clientId: COMPANY, projectId: PROJECT, batchIds: [batch] });
-    expect(orderDoc(id).payment.amountPaid).toBe(486400); // the ₹150 delivery is still owed
-  });
-
-  it("doesn't count a payment from the shop account twice", async () => {
-    const id = await orderAt("delivered", [{ productId: CEMENT, qty: 10 }]);
-    await receive(id, { items: [{ productId: CEMENT, qtyReceived: 10 }], ...unpaid });
-    await pay({ amount: 3000, method: "upi" }); // updates the order and (in the app) the batch
-    sitePays(orderDoc(id).materialBatchIds[0], 3000);
-    expect(await syncOrderPaymentsFromSite({ clientId: COMPANY, vendorId: SHOP })).toEqual([]);
-    expect(orderDoc(id).payment.amountPaid).toBe(300000);
-  });
-
-  it("shows earlier site payments to the shop when it opens the customer", async () => {
-    const id = await orderAt("delivered", [{ productId: CEMENT, qty: 10 }]);
-    await receive(id, { items: [{ productId: CEMENT, qtyReceived: 10 }], ...unpaid });
-    sitePays(orderDoc(id).materialBatchIds[0], 1000); // paid before this sync existed
-
-    const page = await vendorCustomerRoute
-      .GET(req("GET", `/api/vendor/customers/${COMPANY}`, SHOP_LOGIN), { params: Promise.resolve({ clientId: COMPANY }) })
-      .then(json);
-    expect(page.status).toBe(200);
-    expect(page.body.data.balance).toMatchObject({ paid: 100000, due: 501400 - 100000 });
-    expect(page.body.data.payments).toEqual([expect.objectContaining({ amount: 100000 })]);
-  });
+  // Site payments reaching the order, and the daily check, are tested on a real
+  // database in orderSiteSync.test.ts.
 
   it("works out money per order and spreads a payment oldest first", () => {
     const items = [{ qty: 10, qtyDelivered: 4, priceAtOrder: 10000, gstRate: 18 }] as any;

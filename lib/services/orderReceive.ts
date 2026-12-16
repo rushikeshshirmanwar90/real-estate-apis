@@ -8,6 +8,8 @@ import { notifyOrderEvent } from "@/lib/services/orderNotifications";
 import { accountName, isCompanyManager, type OrderResult, type ServiceError } from "@/lib/services/orderService";
 import { unitPriceWithGst } from "@/lib/services/orderTotals";
 import { asOrderReceipt } from "@/lib/services/orderBatches";
+import { OrderBusyError } from "@/lib/services/orderLock";
+import { withOrderLocks } from "@/lib/services/orderSiteSync";
 import { orderMoney } from "@/lib/services/vendorPayments";
 import { recordReceivedOrder } from "@/lib/services/vendorLinks";
 import { roundQty } from "@/lib/services/vendorStock";
@@ -32,9 +34,6 @@ type LeanOrder = Omit<IMaterialOrder, keyof Document> & { _id: unknown };
 type PaymentStatusIn = "full" | "partial" | "unpaid";
 
 const fail = (status: number, message: string, extra: Partial<ServiceError> = {}): ServiceError => ({ ok: false, status, message, ...extra });
-
-/** A receipt left half-done (server restart) frees the order after this long */
-const LOCK_MS = 2 * 60 * 1000;
 
 /** Receiving adds project stock, so staff need the same permission as Add Stock */
 async function canReceive(session: UserSession): Promise<boolean> {
@@ -126,22 +125,22 @@ export async function receiveOrder(input: {
     commitmentDate = d.toISOString();
   }
 
-  // Claim the order, so a double tap can't add the stock twice
-  const lockAt = new Date();
-  const locked = await MaterialOrder.findOneAndUpdate(
-    {
-      _id: order._id,
-      status: { $in: ["dispatched", "delivered"] },
-      $or: [{ receiveLock: { $exists: false } }, { receiveLock: { $lt: new Date(lockAt.getTime() - LOCK_MS) } }],
-    },
-    { $set: { receiveLock: lockAt } },
-    { new: true, lean: true }
-  );
-  if (!locked) return fail(409, "This delivery is already being received. Pull down to refresh.", { code: "busy" });
-
-  const unlock = () => MaterialOrder.updateOne({ _id: order._id, receiveLock: lockAt }, { $unset: { receiveLock: 1 } });
-
+  // Claim the order, so a double tap can't add the stock twice and a payment
+  // can't be saved at the same moment (the order's payment lock, Step 3A R3)
   try {
+    return await withOrderLocks([String(order._id)], (lockToken) => receiveLocked(lockToken));
+  } catch (error) {
+    if (error instanceof OrderBusyError) return fail(409, "This delivery is already being received. Pull down to refresh.", { code: "busy" });
+    throw error;
+  }
+
+  async function receiveLocked(lockToken: string): Promise<OrderResult & { failed?: string[] }> {
+    // Read again under the lock: another receipt or a payment may have been saved meanwhile
+    const fresh = (await MaterialOrder.findById(order._id).lean()) as LeanOrder | null;
+    const unchangedItems = (o: LeanOrder) => JSON.stringify(o.items.map((i) => i.qtyDelivered ?? 0));
+    if (!fresh || !["dispatched", "delivered"].includes(fresh.status) || unchangedItems(fresh) !== unchangedItems(order)) {
+      return fail(409, "This delivery is already being received. Pull down to refresh.", { code: "busy" });
+    }
     const vendor = (await Vendor.findById(order.vendorId).select("shopName").lean()) as { shopName?: string } | null;
     const shares = paymentStatus ? splitAmount(amountPaid, values) : [];
     const now = new Date().toISOString();
@@ -171,7 +170,6 @@ export async function receiveOrder(input: {
     // The new batches are marked with this order inside the server (never from the request)
     const added = await asOrderReceipt(order._id, () => callAddStock(input.req, materialItems));
     if (!added.ok) {
-      await unlock();
       logger.error("Receiving an order: Add Stock failed", { orderId: String(order._id), status: added.status, message: added.message });
       return fail(502, `Couldn't add the material to the project: ${added.message}`);
     }
@@ -189,14 +187,13 @@ export async function receiveOrder(input: {
       } else failed.push(l.item.name);
     });
     if (addedValue === 0) {
-      await unlock();
       return fail(502, `Couldn't add the material to the project: ${added.results[0]?.error ?? "unknown error"}`);
     }
 
     const allIn = newItems.every((i) => roundQty(i.qty - (i.qtyDelivered ?? 0)) <= 0);
     const status = allIn ? "received" : "partially_received";
     const firstReceipt = order.items.every((i) => !(i.qtyDelivered ?? 0));
-    const paidBefore = order.payment?.amountPaid ?? 0;
+    const paidBefore = fresh.payment?.amountPaid ?? 0;
     // "Paid in full" also covers the shop's delivery charge, which isn't part of any material's cost
     const deliveryPaid = paymentStatus === "full" && firstReceipt ? (order.totals.delivery ?? 0) : 0;
     const paidNow = paymentStatus ? Math.round(amountPaid * 100) + deliveryPaid : 0;
@@ -214,7 +211,8 @@ export async function receiveOrder(input: {
       : [];
 
     const updated = (await MaterialOrder.findOneAndUpdate(
-      { _id: order._id, receiveLock: lockAt },
+      // Still holding the lock, and nobody changed the payment since it was read
+      { _id: order._id, "paymentLock.token": lockToken, "payment.amountPaid": paidBefore === 0 ? { $in: [0, null] } : paidBefore },
       {
         $set: {
           items: newItems,
@@ -240,7 +238,6 @@ export async function receiveOrder(input: {
             note: allIn ? undefined : `Received part: ${receiving.map((l) => `${l.received} ${l.item.unit} ${l.item.name}`).join(", ")}`,
           },
         },
-        $unset: { receiveLock: 1 },
       },
       { new: true, lean: true }
     )) as LeanOrder | null;
@@ -263,9 +260,6 @@ export async function receiveOrder(input: {
         ? "Received. The material is now in the project's stock."
         : "Part received. The shop has been told what's missing.",
     };
-  } catch (error) {
-    await unlock().catch(() => undefined);
-    throw error;
   }
 }
 

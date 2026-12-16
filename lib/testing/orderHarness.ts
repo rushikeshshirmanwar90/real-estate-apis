@@ -24,6 +24,7 @@ export async function seedVendor() {
 }
 
 /** A dispatched order, written straight into the collection */
+let seeded = 0;
 export async function seedOrder(opts: { id: string; orderNo: string; lines: OrderLine[]; delivery?: number; projectId?: string }) {
   const priced = computeOrderTotals(
     opts.lines.map((l) => ({ qty: l.qty, price: { amount: l.price, gstRate: l.gstRate ?? 0, inclGst: false } })),
@@ -53,20 +54,26 @@ export async function seedOrder(opts: { id: string; orderNo: string; lines: Orde
     timeline: [],
     materialActivityIds: [],
     placedBy: new Types.ObjectId(OWNER_LOGIN),
+    // Orders seeded first are older ("oldest first" payments)
+    createdAt: new Date(Date.UTC(2026, 11, 1) + 1000 * ++seeded),
   });
 }
 
-/** Receives everything still to come, the way the app does */
+/** Receives everything still to come (or only the named materials), the way the app does */
 export async function receiveAll(
   orderId: string,
-  payment: { paymentStatus?: "full" | "partial" | "unpaid"; amountPaid?: number } = { paymentStatus: "unpaid" }
+  payment: { paymentStatus?: "full" | "partial" | "unpaid"; amountPaid?: number } = { paymentStatus: "unpaid" },
+  only?: string[]
 ) {
   const order = (await MaterialOrder.findById(orderId).lean()) as any;
   return receiveOrder({
     session: ownerSession as any,
     order,
     body: {
-      items: order.items.map((i: any) => ({ productId: String(i.productId), qtyReceived: i.qty - (i.qtyDelivered ?? 0) })),
+      items: order.items.map((i: any) => ({
+        productId: String(i.productId),
+        qtyReceived: only && !only.includes(i.name) ? 0 : i.qty - (i.qtyDelivered ?? 0),
+      })),
       ...payment,
       ...(payment.paymentStatus && payment.paymentStatus !== "full" ? { commitmentDate: "2026-12-30" } : {}),
     },

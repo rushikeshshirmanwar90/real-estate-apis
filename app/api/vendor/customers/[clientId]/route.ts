@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import connect from "@/lib/db";
 import { invalidIdError, requireVendor } from "@/lib/auth/vendorSession";
-import { catchUpSitePayments, customerAccount } from "@/lib/services/vendorPayments";
+import { customerAccount } from "@/lib/services/vendorPayments";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { logger } from "@/lib/utils/logger";
 
@@ -21,8 +21,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ clie
 
   try {
     await connect();
-    // Payments made on the site's material page reach the shop's orders first (idempotent)
-    await catchUpSitePayments({ vendorId: session.vendorId, clientId });
     const account = await customerAccount(session.vendorId, clientId);
     if (!account) return errorResponse("Customer not found", 404);
     return successResponse(account, "Customer");

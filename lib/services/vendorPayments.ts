@@ -1,4 +1,3 @@
-import { NextRequest } from "next/server";
 import { Types, type Model } from "mongoose";
 import * as clientModels from "@/lib/models/super-admin/Client";
 import * as projectModels from "@/lib/models/Project";
@@ -16,14 +15,17 @@ import { VendorLink } from "@/lib/models/Xsite/VendorLink";
 import { connectionOf } from "@/lib/services/vendorConnection";
 import { unitPriceWithGst } from "@/lib/services/orderTotals";
 import { PushNotificationService } from "@/lib/services/pushNotificationService";
+import { OrderBusyError } from "@/lib/services/orderLock";
+import { syncOrderWithSite, unmatchedWarning, withOrderLocks } from "@/lib/services/orderSiteSync";
 import { logger } from "@/lib/utils/logger";
 
 // What a builder company owes each shop, and recording payments to it.
 //
 // Payments are only recorded (plan A3): no money moves through Xsite. The order is
-// the shop-facing record (the vendor sees what was paid). Each payment also goes to
-// the project's material batches through the existing POST /api/material/payment
-// handler, so cost reports, payment reminders and partnership shares stay in step.
+// the shop-facing record (the vendor sees what was paid). Each payment is then
+// copied to the order's site batches (orderSiteSync.ts), so cost reports and
+// payment reminders stay in step. A shop payment doesn't say who paid, so it adds
+// no partnership ledger line (payments-plane.md, Step 15).
 //
 // An order is billed only once the builder confirms receipt:
 //   received in full           → the order total (goods + GST + delivery)
@@ -358,8 +360,8 @@ export interface RecordPaymentInput {
   orderId?: unknown;
   byUserId?: string;
   byName: string;
-  /** The builder's request: its sign-in is reused for the project material update */
-  req: Request;
+  /** The builder's request (no longer needed: the site material is updated directly) */
+  req?: Request;
 }
 
 export async function recordSupplierPayment(input: RecordPaymentInput): Promise<
@@ -385,181 +387,106 @@ export async function recordSupplierPayment(input: RecordPaymentInput): Promise<
     status: { $in: BILLED_STATUSES },
     ...(input.orderId ? { _id: oid(input.orderId as string) } : {}),
   };
-  const orders = (await MaterialOrder.find(filter)
-    .sort({ createdAt: 1 })
-    .select("orderNo projectId status items totals payment.amountPaid materialBatchIds")
-    .lean()) as unknown as (LeanAccountOrder & { materialBatchIds?: Types.ObjectId[] })[];
-
-  const owing = orders.map((o) => ({ o, ...orderMoney(o) })).filter((x) => x.due > 0);
-  const totalDue = owing.reduce((s, x) => s + x.due, 0);
-  if (totalDue <= 0) return fail(400, input.orderId ? "This order is already paid" : "Nothing is owed to this shop");
-  if (amount > totalDue) {
-    return fail(400, `You owe ${rupees(totalDue)}${input.orderId ? " on this order" : " to this shop"}. Enter that or less.`, "amount");
-  }
-
-  const plan = allocatePayment(
-    owing.map((x) => ({ id: String(x.o._id), due: x.due })),
-    amount
-  );
-  const applied: { orderId: string; orderNo: string; amount: number }[] = [];
-  const warnings: string[] = [];
-
-  for (const p of plan) {
-    const x = owing.find((w) => String(w.o._id) === p.id)!;
-    const newPaid = x.paid + p.amount;
-    const status = orderMoney({ ...x.o, payment: { amountPaid: newPaid } }).paymentStatus;
-    const entry: IPaymentEntry = {
-      amount: p.amount,
-      method,
-      ...(note ? { note } : {}),
-      at: new Date(),
-      ...(input.byUserId && Types.ObjectId.isValid(input.byUserId) ? { byUserId: oid(input.byUserId) } : {}),
-      byName: input.byName,
-    };
-    // Only if nobody changed this order's payment since it was read
-    const updated = await MaterialOrder.findOneAndUpdate(
-      { _id: x.o._id, "payment.amountPaid": x.paid === 0 ? { $in: [0, null] } : x.paid },
-      { $set: { "payment.amountPaid": newPaid, "payment.status": status }, $push: { "payment.history": entry } },
-      { new: true, lean: true }
-    );
-    if (!updated) {
-      if (applied.length === 0) return fail(409, "Someone just recorded a payment for this shop. Pull down to refresh and try again.");
-      warnings.push(`Stopped before ${x.o.orderNo}: it changed while saving. Check the balance and record the rest.`);
-      break;
+  const readOwing = async (onlyIds?: string[]) => {
+    const orders = (await MaterialOrder.find(onlyIds ? { ...filter, _id: { $in: onlyIds.map(oid) } } : filter)
+      .sort({ createdAt: 1 })
+      .select("orderNo projectId status items totals payment.amountPaid")
+      .lean()) as unknown as LeanAccountOrder[];
+    const owing = orders.map((o) => ({ o, ...orderMoney(o) })).filter((x) => x.due > 0);
+    return { owing, totalDue: owing.reduce((s, x) => s + x.due, 0) };
+  };
+  const checkAmount = (totalDue: number): PaymentFailure | null => {
+    if (totalDue <= 0) return fail(400, input.orderId ? "This order is already paid" : "Nothing is owed to this shop");
+    if (amount > totalDue) {
+      return fail(400, `You owe ${rupees(totalDue)}${input.orderId ? " on this order" : " to this shop"}. Enter that or less.`, "amount");
     }
-    applied.push({ orderId: p.id, orderNo: x.o.orderNo, amount: p.amount });
+    return null;
+  };
 
-    const batchIds = (x.o.materialBatchIds ?? []).map(String);
-    if (batchIds.length) {
-      const sync = await callMaterialPayment(input.req, {
-        projectId: String(x.o.projectId),
-        clientId: input.clientId,
-        materialIds: batchIds,
-        amountPaid: p.amount / 100,
-      });
-      // 404 / 400: the batches were received without a payment status, or are already paid there
-      if (!sync.ok && sync.status >= 500) {
-        warnings.push(`${x.o.orderNo}: saved, but the project's material cost couldn't be updated (${sync.message}).`);
+  const first = await readOwing();
+  const refused = checkAmount(first.totalDue);
+  if (refused) return refused;
+
+  // One payment at a time on each order (Step 3A R3): its orders are locked, in
+  // order of id, and read again under the lock
+  try {
+    return await withOrderLocks(
+      first.owing.map((x) => String(x.o._id)),
+      async () => {
+        const { owing, totalDue } = await readOwing(first.owing.map((x) => String(x.o._id)));
+        const refusedNow = checkAmount(totalDue);
+        if (refusedNow) return refusedNow;
+
+        const plan = allocatePayment(
+          owing.map((x) => ({ id: String(x.o._id), due: x.due })),
+          amount
+        );
+        const applied: { orderId: string; orderNo: string; amount: number }[] = [];
+        const warnings: string[] = [];
+
+        for (const p of plan) {
+          const x = owing.find((w) => String(w.o._id) === p.id)!;
+          const newPaid = x.paid + p.amount;
+          const status = orderMoney({ ...x.o, payment: { amountPaid: newPaid } }).paymentStatus;
+          const entry: IPaymentEntry = {
+            amount: p.amount,
+            method,
+            ...(note ? { note } : {}),
+            at: new Date(),
+            ...(input.byUserId && Types.ObjectId.isValid(input.byUserId) ? { byUserId: oid(input.byUserId) } : {}),
+            byName: input.byName,
+          };
+          // Only if nobody changed this order's payment since it was read
+          const updated = await MaterialOrder.findOneAndUpdate(
+            { _id: x.o._id, "payment.amountPaid": x.paid === 0 ? { $in: [0, null] } : x.paid },
+            { $set: { "payment.amountPaid": newPaid, "payment.status": status }, $push: { "payment.history": entry } },
+            { new: true, lean: true }
+          );
+          if (!updated) {
+            if (applied.length === 0) return fail(409, "Someone just recorded a payment for this shop. Pull down to refresh and try again.");
+            warnings.push(`Stopped before ${x.o.orderNo}: it changed while saving. Check the balance and record the rest.`);
+            break;
+          }
+          applied.push({ orderId: p.id, orderNo: x.o.orderNo, amount: p.amount });
+
+          // The copy to the order's site batches (R3 point 7). It retries its own
+          // writes; anything still wrong is told to the user, not only logged.
+          try {
+            const synced = await syncOrderWithSite(p.id, { byName: input.byName });
+            if (synced && !synced.matched) warnings.push(unmatchedWarning(synced));
+          } catch (copyError) {
+            logger.error("Shop payment saved, but its site material couldn't be updated", { orderId: p.id, error: String(copyError) });
+            warnings.push(
+              `${rupees(p.amount)} was saved on order ${x.o.orderNo}, but ${await projectName(x.o.projectId)}'s material still shows it as due. Don't pay it again on the site: it will be corrected on the next payment there, or overnight.`
+            );
+          }
+        }
+
+        const total = applied.reduce((s, a) => s + a.amount, 0);
+        logger.info("Supplier payment recorded", { clientId: input.clientId, vendorId: input.vendorId, total, orders: applied.length });
+        void notifyVendorOfPayment(input.clientId, input.vendorId, total, applied).catch((error) =>
+          logger.error("Payment notification failed", { vendorId: input.vendorId, error: String(error) })
+        );
+        return { ok: true as const, total, applied, warnings };
       }
-      if (!sync.ok) logger.warn("Supplier payment: project material not updated", { orderId: p.id, status: sync.status, message: sync.message });
-    }
+    );
+  } catch (error) {
+    if (error instanceof OrderBusyError) return fail(409, error.message);
+    throw error;
   }
-
-  const total = applied.reduce((s, a) => s + a.amount, 0);
-  logger.info("Supplier payment recorded", { clientId: input.clientId, vendorId: input.vendorId, total, orders: applied.length });
-  void notifyVendorOfPayment(input.clientId, input.vendorId, total, applied).catch((error) =>
-    logger.error("Payment notification failed", { vendorId: input.vendorId, error: String(error) })
-  );
-  return { ok: true, total, applied, warnings };
 }
 
-// ─── Payments made on the site's material page ─────────────────────────────
-//
-// The project's details page records payments on material batches directly
-// (POST /api/material/payment). A batch that came from a shop order has to carry
-// that payment to the order too, or the shop never sees it (Customers tab,
-// balances). This works by difference, so it can run any number of times:
-//
-//   missing = (paid on the order's batches) − (paid on the order), up to what's due
-//
-// A payment recorded through the shop account (recordSupplierPayment) has already
-// updated both sides, so it adds nothing; one made on the details page adds just
-// its share; and payments made there before this existed are picked up too.
-
-type SiteSyncOrder = LeanAccountOrder & {
-  clientId: Types.ObjectId;
-  vendorId: Types.ObjectId;
-  materialBatchIds?: Types.ObjectId[];
+const projectName = async (projectId: unknown): Promise<string> => {
+  const project = (await Projects.findById(projectId).select("name").lean()) as { name?: string } | null;
+  return project?.name || "the site";
 };
 
-/** For pages that show balances: carries missing site payments over first, never failing the page */
-export async function catchUpSitePayments(scope: { clientId?: string; vendorId?: string }): Promise<void> {
-  try {
-    await syncOrderPaymentsFromSite(scope);
-  } catch (error) {
-    logger.warn("Site payment catch-up failed", { ...scope, error: error instanceof Error ? error.message : String(error) });
-  }
-}
+// Payments made on the site's material page reach the order through the site
+// payment route, and older differences through the daily check: see
+// orderSiteSync.ts.
 
-/** Less than a rupee apart is rounding between rupees on the site and paise here */
-const SITE_SYNC_SLACK = 100;
-
-export async function syncOrderPaymentsFromSite(
-  scope: { clientId?: string; vendorId?: string; projectId?: string; batchIds?: string[] },
-  by: { byUserId?: string; byName?: string; notify?: boolean } = {}
-): Promise<{ orderId: string; orderNo: string; clientId: string; vendorId: string; amount: number }[]> {
-  if (!scope.clientId && !scope.vendorId) return [];
-  const filter: Record<string, unknown> = {
-    status: { $in: BILLED_STATUSES },
-    ...(scope.clientId ? { clientId: oid(scope.clientId) } : {}),
-    ...(scope.vendorId ? { vendorId: oid(scope.vendorId) } : {}),
-    ...(scope.projectId ? { projectId: oid(scope.projectId) } : {}),
-  };
-  const wanted = scope.batchIds ? new Set(scope.batchIds.map(String)) : null;
-  const orders = ((await MaterialOrder.find(filter)
-    .select("orderNo clientId vendorId projectId status items totals payment.amountPaid materialBatchIds")
-    .limit(500)
-    .lean()) as unknown as SiteSyncOrder[]).filter((o) => {
-    const ids = (o.materialBatchIds ?? []).map(String);
-    return ids.length > 0 && (!wanted || ids.some((id) => wanted.has(id)));
-  });
-  if (orders.length === 0) return [];
-
-  // What each batch shows as paid, from the projects these orders went to
-  const projects = (await Projects.find({ _id: { $in: [...new Set(orders.map((o) => String(o.projectId)))].map(oid) } })
-    .select("MaterialAvailable._id MaterialAvailable.amountPaid")
-    .lean()) as unknown as { MaterialAvailable?: { _id: unknown; amountPaid?: number }[] }[];
-  const batchPaid = new Map<string, number>();
-  for (const p of projects) for (const m of p.MaterialAvailable ?? []) batchPaid.set(String(m._id), Number(m.amountPaid) || 0);
-
-  const applied: { orderId: string; orderNo: string; clientId: string; vendorId: string; amount: number }[] = [];
-  for (const o of orders) {
-    const ids = (o.materialBatchIds ?? []).map(String).filter((id) => batchPaid.has(id));
-    if (ids.length === 0) continue; // batches gone from the project: nothing to go by
-    const sitePaid = Math.round(ids.reduce((sum, id) => sum + (batchPaid.get(id) ?? 0), 0) * 100);
-    const money = orderMoney(o);
-    const missing = Math.min(sitePaid - money.paid, money.due);
-    if (missing < SITE_SYNC_SLACK) continue;
-
-    const newPaid = money.paid + missing;
-    const entry: IPaymentEntry = {
-      amount: missing,
-      note: "Paid on the site's material page",
-      at: new Date(),
-      ...(by.byUserId && Types.ObjectId.isValid(by.byUserId) ? { byUserId: oid(by.byUserId) } : {}),
-      byName: by.byName ?? "Site payment",
-    };
-    // Only if nobody changed this order's payment since it was read
-    const updated = await MaterialOrder.findOneAndUpdate(
-      { _id: o._id, "payment.amountPaid": money.paid === 0 ? { $in: [0, null] } : money.paid },
-      {
-        $set: { "payment.amountPaid": newPaid, "payment.status": orderMoney({ ...o, payment: { amountPaid: newPaid } }).paymentStatus },
-        $push: { "payment.history": entry },
-      },
-      { new: true, lean: true }
-    );
-    if (!updated) continue; // changed meanwhile; the next sync catches up
-    applied.push({ orderId: String(o._id), orderNo: o.orderNo, clientId: String(o.clientId), vendorId: String(o.vendorId), amount: missing });
-  }
-
-  if (applied.length) {
-    logger.info("Site payments carried to shop orders", { ...scope, batchIds: undefined, orders: applied.length });
-    if (by.notify) {
-      // One message per builder and shop
-      const pairs = new Map<string, typeof applied>();
-      for (const a of applied) pairs.set(`${a.clientId}:${a.vendorId}`, [...(pairs.get(`${a.clientId}:${a.vendorId}`) ?? []), a]);
-      for (const list of pairs.values()) {
-        const total = list.reduce((sum, a) => sum + a.amount, 0);
-        void notifyVendorOfPayment(list[0].clientId, list[0].vendorId, total, list).catch((error) =>
-          logger.error("Payment notification failed", { vendorId: list[0].vendorId, error: String(error) })
-        );
-      }
-    }
-  }
-  return applied;
-}
-
-async function notifyVendorOfPayment(clientId: string, vendorId: string, total: number, applied: { orderNo: string }[]) {
+/** Tells the shop a payment was recorded */
+export async function notifyVendorOfPayment(clientId: string, vendorId: string, total: number, applied: { orderNo: string }[]) {
   const client = (await Client.findById(clientId).select("name").lean()) as { name?: string } | null;
   const forWhat = applied.length === 1 ? ` for ${applied[0].orderNo}` : ` for ${applied.length} orders`;
   await PushNotificationService.sendToUsers(
@@ -568,25 +495,4 @@ async function notifyVendorOfPayment(clientId: string, vendorId: string, total: 
     `${client?.name ?? "A builder"} recorded ${rupees(total)} paid to you${forWhat}.`,
     { category: "vendor_customer", clientId }
   );
-}
-
-/** Runs the existing material payment handler (POST /api/material/payment) with the builder's sign-in */
-async function callMaterialPayment(
-  original: Request,
-  body: { projectId: string; clientId: string; materialIds: string[]; amountPaid: number }
-): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
-  try {
-    const { POST } = await import("@/app/api/(Xsite)/material/payment/route");
-    const headers: Record<string, string> = { "content-type": "application/json" };
-    for (const h of ["authorization", "x-user-details"]) {
-      const v = original.headers.get(h);
-      if (v) headers[h] = v;
-    }
-    const res = await POST(new NextRequest(new URL("/api/material/payment", original.url), { method: "POST", headers, body: JSON.stringify(body) }));
-    if (res.ok) return { ok: true };
-    const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-    return { ok: false, status: res.status, message: json.error || json.message || "unknown error" };
-  } catch (error) {
-    return { ok: false, status: 500, message: error instanceof Error ? error.message : String(error) };
-  }
 }

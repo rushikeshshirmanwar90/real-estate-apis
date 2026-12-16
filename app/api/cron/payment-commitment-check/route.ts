@@ -7,6 +7,7 @@ import {
   sendCommitmentReminder,
   sendCommitmentOverdue,
 } from "@/lib/services/paymentCommitmentNotifier";
+import { syncAllOrdersWithSite } from "@/lib/services/orderSiteSync";
 
 // Payments are tracked in IST; comparing calendar dates in that zone keeps
 // "2 days before" and "overdue" stable regardless of the server's own TZ
@@ -28,6 +29,16 @@ const daysUntil = (commitmentDate: Date, now: Date): number =>
 
 const runCheck = async () => {
   await connect();
+
+  // First, shop orders and their site batches are brought in line (payments-plane.md,
+  // Step 3A R3), so the reminders below go out with the right amounts
+  let orderSync: Awaited<ReturnType<typeof syncAllOrdersWithSite>> | { error: string };
+  try {
+    orderSync = await syncAllOrdersWithSite();
+  } catch (error) {
+    logger.error("payment-commitment-check: shop order sync failed:", error);
+    orderSync = { error: error instanceof Error ? error.message : "Unknown error" };
+  }
 
   const now = new Date();
   const commitments = await PaymentCommitment.find({
@@ -71,6 +82,7 @@ const runCheck = async () => {
   }
 
   const summary = {
+    orderSync,
     scanned: commitments.length,
     remindersSent,
     overdueSent,
