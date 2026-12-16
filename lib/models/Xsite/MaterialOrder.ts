@@ -74,6 +74,18 @@ export interface IPaymentEntry {
   at: Date;
   byUserId?: Types.ObjectId;
   byName?: string;
+  /** Id of the site payment this entry came from, so it is added only once (orderSiteSync.ts) */
+  ref?: string;
+}
+
+/** A site payment being saved on this order; finished or dropped by the next lock holder (orderSiteSync.ts) */
+export interface IPendingSitePayment {
+  id: string;
+  /** paise */
+  amount: number;
+  projectId: Types.ObjectId;
+  batchIds: Types.ObjectId[];
+  at: Date;
 }
 
 export const ACTOR_TYPES = ["builder", "vendor", "admin", "system"] as const;
@@ -137,7 +149,13 @@ export interface IMaterialOrder extends Document {
   requiredBy?: Date;
   note?: string;
   totals: IOrderTotals;
-  payment: { status: OrderPaymentStatus; amountPaid: number; commitmentDate?: Date; history?: IPaymentEntry[] };
+  payment: {
+    status: OrderPaymentStatus;
+    amountPaid: number;
+    commitmentDate?: Date;
+    history?: IPaymentEntry[];
+    pending?: IPendingSitePayment[];
+  };
   timeline: ITimelineEntry[];
   dispatchInfo?: { vehicleNo?: string; driverName?: string; driverPhone?: string };
   deliveryProof?: { images: { url: string; publicId?: string }[]; receivedBy?: string; receivedAt?: Date };
@@ -147,8 +165,12 @@ export interface IMaterialOrder extends Document {
   materialActivityIds: Types.ObjectId[];
   /** The project's MaterialAvailable batches this order created, so later payments reach them too */
   materialBatchIds?: Types.ObjectId[];
-  /** Set while a receipt is being saved, so the same delivery can't be received twice */
+  /** Old receipt lock: receipts now take paymentLock; kept so a receipt saved before the change is respected */
   receiveLock?: Date;
+  /** One payment or receipt at a time on this order (orderLock.ts). Expires by itself. */
+  paymentLock?: { token: string; until: Date };
+  /** The order no longer matches its site batches (a batch deleted or untracked): payments aren't copied. For Step 11. */
+  siteMismatch?: { reason: string; at: Date };
   /** The builder rated this order (step 25) */
   reviewedAt?: Date;
   /** LoginUser who placed it */
@@ -282,11 +304,27 @@ const MaterialOrderSchema = new Schema<IMaterialOrder>(
               at: { type: Date, required: true, default: () => new Date() },
               byUserId: { type: Schema.Types.ObjectId, ref: "LoginUser" },
               byName: { type: String, trim: true, maxlength: 120 },
+              ref: { type: String },
             },
             { _id: false }
           ),
         ],
         default: [],
+      },
+      pending: {
+        type: [
+          new Schema<IPendingSitePayment>(
+            {
+              id: { type: String, required: true },
+              amount: { type: Number, required: true },
+              projectId: { type: Schema.Types.ObjectId, required: true },
+              batchIds: { type: [{ type: Schema.Types.ObjectId }], default: [] },
+              at: { type: Date, required: true },
+            },
+            { _id: false }
+          ),
+        ],
+        default: undefined,
       },
     },
     timeline: {
@@ -328,6 +366,8 @@ const MaterialOrderSchema = new Schema<IMaterialOrder>(
     materialActivityIds: { type: [{ type: Schema.Types.ObjectId, ref: "MaterialActivity" }], default: [] },
     materialBatchIds: { type: [{ type: Schema.Types.ObjectId }], default: [] },
     receiveLock: { type: Date },
+    paymentLock: { type: new Schema({ token: { type: String, required: true }, until: { type: Date, required: true } }, { _id: false }) },
+    siteMismatch: { type: new Schema({ reason: { type: String }, at: { type: Date } }, { _id: false }) },
     reviewedAt: { type: Date },
     placedBy: { type: Schema.Types.ObjectId, ref: "LoginUser", required: true },
     placedByAccountId: { type: String },
