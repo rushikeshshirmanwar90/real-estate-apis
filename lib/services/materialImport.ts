@@ -8,7 +8,8 @@
 // - Usage rows consume quantity from purchases in the SAME file, oldest row first, and
 //   become MaterialUsed entries priced at the batch they came from.
 // - A purchase that is fully used is not added to MaterialAvailable (the app removes
-//   stock rows that reach 0 too); its cost still counts toward spent.
+//   stock rows that reach 0 too); its cost still counts toward spent. Exception: one
+//   that is unpaid or part-paid is kept at quantity 0, so its due can still be paid.
 
 export const MAX_ROWS_PER_SHEET = 2000;
 
@@ -375,8 +376,15 @@ export const planImport = (input: {
     }
   }
 
+  // A purchase fully used in the file is left out, like the app's clean-up does,
+  // unless money is still due on it: then it stays at quantity 0 with its bill,
+  // vendor and payment, so the due can still be paid (Step 3A, rule E). Lists
+  // that old apps read leave batches at 0 out.
+  const stillDue = (p: PlannedPurchase) =>
+    (p.paymentStatus === "unpaid" || p.paymentStatus === "partial") && (p.amountPaid ?? 0) < p.totalCost - 0.01;
   const available: PlannedAvailable[] = purchases
-    .filter((p) => p.remaining > 1e-9)
+    .filter((p) => p.remaining > 1e-9 || stillDue(p))
+    .map((p) => (p.remaining > 1e-9 ? p : { ...p, remaining: 0 }))
     .map(({ row: _row, remaining, qnt: _bought, ...rest }) => ({ ...rest, qnt: remaining }));
 
   return {
@@ -387,7 +395,7 @@ export const planImport = (input: {
       materials: pools.size,
       totalPurchaseCost: round2(purchases.reduce((s, p) => s + p.totalCost, 0)),
       totalUsedCost: round2(used.reduce((s, u) => s + u.totalCost, 0)),
-      remainingStockRows: available.length,
+      remainingStockRows: available.filter((a) => a.qnt > 0).length,
     },
     purchases,
     available,

@@ -90,6 +90,28 @@ describe("planImport", () => {
     expect(p.summary).toMatchObject({ totalPurchaseCost: 8200, totalUsedCost: 6100, remainingStockRows: 1 });
   });
 
+  it("keeps a fully used purchase at 0 while money is due on it (Step 3A, rule E)", () => {
+    const usage = (row: number, quantity: number) => ({ row, material: "Cement", unit: "bags", specs: "Brand: UltraTech, Grade: 53", quantity });
+    const p = plan(
+      [
+        cement(2, { quantity: 10, vendor: "Shree Traders", amountPaid: 0 }),
+        cement(3, { quantity: 10, vendor: "Shree Traders", amountPaid: 1000 }),
+        cement(4, { quantity: 10, vendor: "Shree Traders", amountPaid: 4000 }),
+        cement(5, { quantity: 10 }),
+        cement(6, { quantity: 10, amountPaid: 0 }),
+      ],
+      [usage(2, 40), usage(3, 5)]
+    );
+    expect(p.errors).toEqual([]);
+    // Unpaid and part-paid stay at 0 with their bill; fully paid and untracked ones are left out, as before
+    expect(p.available).toEqual([
+      expect.objectContaining({ qnt: 0, totalCost: 4000, contractor_name: "Shree Traders", amountPaid: 0, paymentStatus: "unpaid" }),
+      expect.objectContaining({ qnt: 0, totalCost: 4000, contractor_name: "Shree Traders", amountPaid: 1000, paymentStatus: "partial" }),
+      expect.objectContaining({ qnt: 5, totalCost: 4000, paymentStatus: "unpaid" }),
+    ]);
+    expect(p.summary.remainingStockRows).toBe(1);
+  });
+
   it("rejects using more than was bought", () => {
     const p = plan([cement(2, { quantity: 10 })], [{ row: 2, material: "Cement", unit: "bags", specs: "Brand: UltraTech, Grade: 53", quantity: 11, section: "Building A" }]);
     expect(p.errors).toEqual([{ sheet: "Usage", row: 2, message: expect.stringContaining("only 10 is left") }]);
