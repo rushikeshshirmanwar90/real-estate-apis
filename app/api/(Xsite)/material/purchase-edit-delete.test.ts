@@ -1,0 +1,186 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- route answers */
+// Step 3A: buying, editing and deleting stock keep every bill and payment right.
+// Problem 3 and D5 (merging), rules A, B, F, G and I.
+jest.mock("@/lib/db", () => ({ __esModule: true, default: jest.fn(async () => undefined) }));
+jest.mock("@/lib/utils/redis-helpers", () => jest.requireActual("@/lib/testing/materialHarness").fakeRedisHelpers);
+jest.mock("@/lib/auth", () => ({
+  ...jest.requireActual("@/lib/auth"),
+  checkValidClient: jest.fn(async () => jest.requireActual("@/lib/testing/materialHarness").ownerSession),
+}));
+jest.mock("@/lib/auth/session", () => ({
+  ...jest.requireActual("@/lib/auth/session"),
+  projectAccessError: async () => null,
+  scopeAccessError: async () => null,
+  clientAccessError: () => null,
+}));
+jest.mock("@/lib/services/notificationService", () => ({
+  notifyMaterialActivityCreated: jest.fn(async () => ({ success: true, deliveredCount: 0, recipientCount: 0, errors: [] })),
+}));
+
+import mongoose, { Types } from "mongoose";
+import * as materialRoute from "./route";
+import { clearTestDatabase, startTestDatabase, stopTestDatabase } from "@/lib/testing/replSetDb";
+import { SITE_A, SITE_B, type BatchSeed, cacheStore, call, readBatch, readProject, seedProject } from "@/lib/testing/materialHarness";
+
+jest.setTimeout(60_000);
+
+const { POST: buy, PATCH: edit, DELETE: remove } = materialRoute;
+const CEMENT = "64b000000000000000000e01";
+
+const purchase = (extra: Record<string, unknown> = {}) =>
+  call(buy, "POST", "/api/material", {
+    projectId: SITE_A, materialName: "Cement", unit: "bags", specs: { grade: "OPC 53" }, qnt: 50, perUnitCost: 350, ...extra,
+  });
+const cementBatches = async () =>
+  (await readProject(SITE_A)).MaterialAvailable.filter((m: any) => m.name === "Cement");
+const shree = (extra: Partial<BatchSeed> = {}): BatchSeed => ({
+  _id: CEMENT, specs: { grade: "OPC 53" }, qnt: 100, perUnitCost: 350, contractor_name: "Shree Traders",
+  paymentStatus: "unpaid", amountPaid: 0, ...extra,
+});
+const editCement = (body: Record<string, unknown>) =>
+  call(edit, "PATCH", `/api/material?projectId=${SITE_A}&materialId=${CEMENT}`, body);
+const deleteCement = () => call(remove, "DELETE", `/api/material?projectId=${SITE_A}&materialId=${CEMENT}`);
+
+beforeAll(async () => {
+  for (const level of ["log", "warn", "error"] as const) jest.spyOn(console, level).mockImplementation(() => undefined);
+  await startTestDatabase();
+});
+afterAll(stopTestDatabase);
+beforeEach(async () => {
+  await clearTestDatabase();
+  cacheStore.clear();
+});
+
+describe("POST /api/material: which purchases merge", () => {
+  it("the same material at the same price from two vendors stays two batches (problem 3)", async () => {
+    await seedProject(SITE_A, { batches: [shree()] });
+    const res = await purchase({ contractor_name: "Patil Cement" });
+    expect(res.body.results[0]).toMatchObject({ success: true, action: "created" });
+    expect((await cementBatches()).map((m: any) => m.contractor_name).sort()).toEqual(["Patil Cement", "Shree Traders"]);
+  });
+
+  it("the same vendor merges, ignoring capitals and extra spaces", async () => {
+    await seedProject(SITE_A, { batches: [shree()] });
+    const res = await purchase({ contractor_name: "  shree   traders " });
+    expect(res.body.results[0]).toMatchObject({ success: true, action: "merged" });
+    expect(await cementBatches()).toHaveLength(1);
+    expect(await readBatch(SITE_A, CEMENT)).toMatchObject({ qnt: 150, totalCost: 52500 });
+  });
+
+  it("no vendor merges only with no vendor (D5)", async () => {
+    await seedProject(SITE_A, { batches: [shree({ contractor_name: undefined })] });
+    expect((await purchase({ contractor_name: "Patil Cement" })).body.results[0].action).toBe("created");
+    await clearTestDatabase();
+    await seedProject(SITE_A, { batches: [shree()] });
+    expect((await purchase()).body.results[0].action).toBe("created");
+    await clearTestDatabase();
+    await seedProject(SITE_A, { batches: [shree({ contractor_name: undefined })] });
+    expect((await purchase()).body.results[0].action).toBe("merged");
+  });
+
+  it("never merges into a batch at quantity 0", async () => {
+    await seedProject(SITE_A, { batches: [shree({ qnt: 0, totalCost: 35000 })] });
+    expect((await purchase({ contractor_name: "Shree Traders" })).body.results[0].action).toBe("created");
+    expect(await readBatch(SITE_A, CEMENT)).toMatchObject({ qnt: 0, totalCost: 35000 });
+  });
+
+  it("never merges into stock that was moved out or moved in (rule B)", async () => {
+    await seedProject(SITE_A, { batches: [shree({ qnt: 60, totalCost: 21000, billAmount: 35000 })] });
+    expect((await purchase({ contractor_name: "Shree Traders" })).body.results[0].action).toBe("created");
+    await clearTestDatabase();
+    await seedProject(SITE_A, { batches: [shree({ paymentStatus: undefined, amountPaid: undefined, billAmount: 0 })] });
+    expect((await purchase({ contractor_name: "Shree Traders" })).body.results[0].action).toBe("created");
+  });
+
+  it("never takes billAmount from the request (rule A)", async () => {
+    await seedProject(SITE_A);
+    const res = await purchase({ contractor_name: "Shree Traders", billAmount: 1 });
+    expect((res.body.results[0].material.billAmount)).toBeUndefined();
+    expect((await cementBatches())[0].billAmount).toBeUndefined();
+  });
+
+  it("deletes this project's material cache entries instead of rewriting them (rule I)", async () => {
+    await seedProject(SITE_A);
+    cacheStore.set(`material:${SITE_A}:c:all:createdAt:desc:1:10`, JSON.stringify({ MaterialAvailable: [], pagination: {} }));
+    cacheStore.set(`material:${SITE_B}:c:all:createdAt:desc:1:10`, JSON.stringify({ MaterialAvailable: [], pagination: {} }));
+    await purchase();
+    expect(cacheStore.has(`material:${SITE_A}:c:all:createdAt:desc:1:10`)).toBe(false);
+    expect(cacheStore.get(`material:${SITE_B}:c:all:createdAt:desc:1:10`)).toBe(JSON.stringify({ MaterialAvailable: [], pagination: {} }));
+  });
+});
+
+describe("PATCH /api/material: editing an unused purchase", () => {
+  it("works out the payment status again (full, partial or unpaid)", async () => {
+    await seedProject(SITE_A, { batches: [shree({ paymentStatus: "full", amountPaid: 35000 })], spent: 35000 });
+    expect((await editCement({ perUnitCost: 360 })).status).toBe(200);
+    expect(await readBatch(SITE_A, CEMENT)).toMatchObject({ totalCost: 36000, amountPaid: 35000, paymentStatus: "partial" });
+    expect((await readProject(SITE_A)).spent).toBe(36000);
+  });
+
+  it("updates the promise amount, and closes it once fully paid", async () => {
+    await seedProject(SITE_A, { batches: [shree({ paymentStatus: "partial", amountPaid: 30000 })] });
+    await mongoose.connection.collection("paymentcommitments").insertOne({
+      entityType: "material", entityId: new Types.ObjectId(CEMENT), status: "pending", amountDue: 5000, totalCost: 35000,
+    });
+    await editCement({ perUnitCost: 360 });
+    expect(await mongoose.connection.collection("paymentcommitments").findOne({})).toMatchObject({ amountDue: 6000, totalCost: 36000 });
+    await editCement({ qnt: 100, perUnitCost: 300 });
+    expect(await readBatch(SITE_A, CEMENT)).toMatchObject({ paymentStatus: "full" });
+    expect(await mongoose.connection.collection("paymentcommitments").findOne({})).toMatchObject({ status: "resolved" });
+  });
+
+  it("refuses a total below what is already paid", async () => {
+    await seedProject(SITE_A, { batches: [shree({ paymentStatus: "partial", amountPaid: 20000 })] });
+    const res = await editCement({ qnt: 50 });
+    expect(res.status).toBe(400);
+    expect(await readBatch(SITE_A, CEMENT)).toMatchObject({ qnt: 100, totalCost: 35000 });
+  });
+
+  it("refuses stock that was moved out or moved in (rule B)", async () => {
+    await seedProject(SITE_A, { batches: [shree({ qnt: 60, totalCost: 21000, billAmount: 35000 })] });
+    const out = await editCement({ perUnitCost: 360 });
+    expect(out.status).toBe(409);
+    expect(out.body.message).toBe("Some of this stock was moved to another site");
+    await clearTestDatabase();
+    await seedProject(SITE_A, { batches: [shree({ paymentStatus: undefined, amountPaid: undefined, billAmount: 0 })] });
+    const into = await editCement({ perUnitCost: 360 });
+    expect(into.status).toBe(409);
+    expect(into.body.message).toBe("This stock was moved here from another site");
+  });
+
+  it("never takes billAmount from the request (rule A)", async () => {
+    await seedProject(SITE_A, { batches: [shree()] });
+    await editCement({ billAmount: 1, perUnitCost: 360 });
+    expect((await readBatch(SITE_A, CEMENT)).billAmount).toBeUndefined();
+  });
+});
+
+describe("DELETE /api/material", () => {
+  it("deletes an unused purchase and lowers spent by its cost", async () => {
+    await seedProject(SITE_A, { batches: [shree()], spent: 35000 });
+    expect((await deleteCement()).status).toBe(200);
+    expect(await readBatch(SITE_A, CEMENT)).toBeNull();
+    expect((await readProject(SITE_A)).spent).toBe(0);
+  });
+
+  it("refuses while money is due and some stock was used (rule F)", async () => {
+    await seedProject(SITE_A, { batches: [shree({ qnt: 40, totalCost: 35000 })], spent: 35000 });
+    expect((await deleteCement()).status).toBe(409);
+    expect(await readBatch(SITE_A, CEMENT)).not.toBeNull();
+  });
+
+  it("refuses while money is due and some stock was moved (rule F)", async () => {
+    await seedProject(SITE_A, { batches: [shree({ qnt: 60, totalCost: 21000, billAmount: 35000 })], spent: 21000 });
+    expect((await deleteCement()).status).toBe(409);
+  });
+
+  it("lowers spent only by what is left (quantity × rate) once some was used and it is paid", async () => {
+    await seedProject(SITE_A, { batches: [shree({ qnt: 40, totalCost: 35000, paymentStatus: "full", amountPaid: 35000 })], spent: 35000 });
+    expect((await deleteCement()).status).toBe(200);
+    expect((await readProject(SITE_A)).spent).toBe(35000 - 40 * 350);
+  });
+});
+
+it("PUT /api/material is removed: no app uses it, and it replaced the whole stock list", () => {
+  expect((materialRoute as Record<string, unknown>).PUT).toBeUndefined();
+});

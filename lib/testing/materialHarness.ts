@@ -98,6 +98,7 @@ export async function seedProject(
   await mongoose.connection.collection("projects").insertOne({
     _id: new Types.ObjectId(id),
     name: opts.name ?? (id === SITE_A ? "Site A" : "Site B"),
+    address: "Pune",
     clientId: new Types.ObjectId(COMPANY),
     MaterialAvailable: (opts.batches ?? []).map(batch),
     MaterialUsed: opts.used ?? [],

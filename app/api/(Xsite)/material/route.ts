@@ -28,7 +28,22 @@ import {
   resolvePaymentAttribution,
   voidLedgerForSource,
 } from "@/lib/services/partnershipService";
-import { MONEY_SLACK } from "@/lib/services/materialStock";
+import {
+  BATCH_STATE_FIELDS,
+  billOf,
+  ConflictError,
+  dueOf,
+  hasMovedStock,
+  isUsedUp,
+  MONEY_SLACK,
+  movedMessage,
+  paymentStatusFor,
+  retryOnConflict,
+  unchangedSince,
+  vendorKey,
+  wasUsedOrMoved,
+  withoutUsedUp,
+} from "@/lib/services/materialStock";
 
 type Specs = Record<string, unknown>;
 
@@ -510,6 +525,7 @@ export const POST = async (req: NextRequest) => {
       message?: string;
       material?: MaterialSubdoc;
       error?: string;
+      conflict?: boolean;
     }> = [];
 
     // Partnership attribution of each item's amountPaid, looked up once per
@@ -640,101 +656,95 @@ export const POST = async (req: NextRequest) => {
       const paidNow = Number(amountPaid) || 0;
       const ledgerLabel = contractor_name ? `${materialName} — ${contractor_name}` : materialName;
 
-      project.MaterialAvailable = project.MaterialAvailable || [];
-      const availableArr = project.MaterialAvailable as MaterialSubdoc[];
-
-      // ── Zero-tolerance price merge logic (unchanged from original) ──────
-      let shouldMerge  = false;
-      let mergeIndex   = -1;
-
-      if (mergeIfExists) {
-        let exactMatchIndex = -1;
-        for (let i = 0; i < availableArr.length; i++) {
-          const existing = availableArr[i];
-          const nameMatch  = existing.name === materialName;
-          const unitMatch  = existing.unit === unit;
-          const specsMatch = JSON.stringify(existing.specs || {}) === JSON.stringify(specs);
-          const priceMatch = Number(existing.perUnitCost || 0) === Number(perUnitCost);
-
-          if (nameMatch && unitMatch && specsMatch && priceMatch) {
-            exactMatchIndex = i;
-            break;
-          }
-        }
-
-        if (exactMatchIndex >= 0) {
-          shouldMerge = true;
-          mergeIndex  = exactMatchIndex;
-        }
-      }
-
-      // ── Execute merge ────────────────────────────────────────────────────
-      if (shouldMerge && mergeIndex >= 0) {
-        const existing      = availableArr[mergeIndex];
-        const oldQnt        = Number(existing.qnt       || 0);
-        const oldPerUnit    = Number(existing.perUnitCost || 0);
-        const oldTotalCost  = Number(existing.totalCost  || 0);
-
-        const newQnt        = oldQnt + qnt;
-        const newTotalCost  = oldTotalCost + totalCost;
-
-        existing.qnt        = newQnt;
-        existing.perUnitCost = oldPerUnit;
-        existing.totalCost  = newTotalCost;
-
-        // Accumulate the vendor payment across the merged batches and re-derive the
-        // overall status against the new combined total cost, so a fully-paid batch
-        // merged with an unpaid one correctly becomes "partial". Only do this when
-        // payment info exists on either side — otherwise the merged entry stays
-        // undefined (no payment recorded).
-        const existingHasPayment =
-          existing.amountPaid !== undefined || existing.paymentStatus !== undefined;
-        if (hasPaymentInfo || existingHasPayment) {
-          const oldAmountPaid = Number(existing.amountPaid || 0);
-          const newAmountPaid = oldAmountPaid + (Number(amountPaid) || 0);
-          existing.amountPaid = newAmountPaid;
-          existing.paymentStatus =
-            newTotalCost > 0 && newAmountPaid >= newTotalCost - 0.01
-              ? 'full'
-              : newAmountPaid > 0
-                ? 'partial'
-                : 'unpaid';
-        }
-
-        // A new batch's bill date supersedes the old one on merge (latest bill wins);
-        // when the new batch has no bill date the existing one is kept.
-        if (billingDate) {
-          existing.billingDate = billingDate;
-        }
-
-        // Bill photos accumulate instead of replacing — each merged batch had its
-        // own vendor bill, and all of them stay auditable on the stock entry.
-        if (billImages.length > 0) {
-          existing.billImages = mergeBillImages(existing.billImages, billImages);
-        }
-
-        if (materialImages.length > 0) {
-          existing.materialImages = mergeMaterialImages(existing.materialImages, materialImages);
-        }
-
-        project.spent       = (project.spent || 0) + totalCost;
-
-        const saved = await project.save();
-
-        if (saved) {
-          const updatedMaterial = (saved.MaterialAvailable || []).find(
-            (m: MaterialSubdoc) =>
+      // ── Merge into an existing batch, or create a new one ───────────────
+      // A purchase merges only into a batch of the same material, price and
+      // vendor (capitals and extra spaces ignored; no vendor only with no
+      // vendor), that still has stock, and that no stock was moved out of or
+      // into (rule B). The merge is one update that checks the batch still has
+      // the values read, so a payment or edit at the same moment is never
+      // overwritten (rule G).
+      type MergeAttempt =
+        | { kind: "create" }
+        | { kind: "merged"; existing: any; newQnt: number; newTotalCost: number };
+      let mergeOutcome: MergeAttempt;
+      try {
+        mergeOutcome = await retryOnConflict<MergeAttempt>(async () => {
+          if (!mergeIfExists) return { kind: "create" };
+          const fresh: any = await Projects.findById(projectId).select("MaterialAvailable").lean();
+          const existing = ((fresh?.MaterialAvailable || []) as any[]).find(
+            (m) =>
               m.name === materialName &&
               m.unit === unit &&
               JSON.stringify(m.specs || {}) === JSON.stringify(specs) &&
-              Number(m.perUnitCost || 0) === Number(perUnitCost)
+              Number(m.perUnitCost || 0) === Number(perUnitCost) &&
+              vendorKey(m.contractor_name) === vendorKey(contractor_name) &&
+              !isUsedUp(m) &&
+              !hasMovedStock(m)
           );
+          if (!existing) return { kind: "create" };
 
+          const newQnt = Number(existing.qnt || 0) + qnt;
+          const newTotalCost = Number(existing.totalCost || 0) + totalCost;
+          const set: Record<string, unknown> = {
+            "MaterialAvailable.$[b].qnt": newQnt,
+            "MaterialAvailable.$[b].totalCost": newTotalCost,
+          };
+          const merged: any = { ...existing, qnt: newQnt, totalCost: newTotalCost };
+
+          // Accumulate the vendor payment across the merged batches and re-derive the
+          // overall status against the new combined total cost, so a fully-paid batch
+          // merged with an unpaid one correctly becomes "partial". Only do this when
+          // payment info exists on either side — otherwise the merged entry stays
+          // undefined (no payment recorded).
+          const existingHasPayment = existing.amountPaid != null || existing.paymentStatus != null;
+          if (hasPaymentInfo || existingHasPayment) {
+            merged.amountPaid = Number(existing.amountPaid || 0) + paidNow;
+            merged.paymentStatus = paymentStatusFor(newTotalCost, merged.amountPaid);
+            set["MaterialAvailable.$[b].amountPaid"] = merged.amountPaid;
+            set["MaterialAvailable.$[b].paymentStatus"] = merged.paymentStatus;
+          }
+
+          // A new batch's bill date supersedes the old one on merge (latest bill wins);
+          // when the new batch has no bill date the existing one is kept.
+          if (billingDate) {
+            merged.billingDate = billingDate;
+            set["MaterialAvailable.$[b].billingDate"] = billingDate;
+          }
+          // Bill photos accumulate instead of replacing — each merged batch had its
+          // own vendor bill, and all of them stay auditable on the stock entry.
+          if (billImages.length > 0) {
+            merged.billImages = mergeBillImages(existing.billImages, billImages);
+            set["MaterialAvailable.$[b].billImages"] = merged.billImages;
+          }
+          if (materialImages.length > 0) {
+            merged.materialImages = mergeMaterialImages(existing.materialImages, materialImages);
+            set["MaterialAvailable.$[b].materialImages"] = merged.materialImages;
+          }
+
+          const written = await Projects.updateOne(
+            { _id: new Types.ObjectId(projectId), MaterialAvailable: { $elemMatch: unchangedSince(existing, BATCH_STATE_FIELDS) } },
+            { $set: set, $inc: { spent: totalCost } },
+            { arrayFilters: [{ "b._id": existing._id }] }
+          );
+          if (written.matchedCount === 0) return "conflict";
+          return { kind: "merged", existing: merged, newQnt, newTotalCost };
+        });
+      } catch (error) {
+        if (error instanceof ConflictError) {
+          results.push({ ...resultBase, error: error.message, conflict: true });
+          continue;
+        }
+        throw error;
+      }
+
+      if (mergeOutcome.kind === "merged") {
+        const { existing, newQnt, newTotalCost } = mergeOutcome;
+        {
           // Track/clear the payment commitment for this batch against its
           // freshly-recomputed merged status. Never let a commitment-tracking
           // hiccup fail an otherwise-successful material merge.
           try {
-            const mergedAmountDue = Math.max(0, newTotalCost - Number(existing.amountPaid || 0));
+            const mergedAmountDue = dueOf(existing);
             if (existing.paymentStatus === 'full') {
               await autoResolveCommitment('material', existing._id!, 'paid_full');
             } else if (existing.paymentStatus === 'partial' || existing.paymentStatus === 'unpaid') {
@@ -787,10 +797,8 @@ export const POST = async (req: NextRequest) => {
             success: true,
             action:  "merged",
             message: `Merged ${qnt} ${unit} of ${materialName}. Total now: ${newQnt} ${unit}`,
-            material: updatedMaterial as MaterialSubdoc,
+            material: existing as MaterialSubdoc,
           });
-        } else {
-          results.push({ ...resultBase, success: false, error: "Failed to merge material" });
         }
 
         continue;
@@ -1058,68 +1066,18 @@ export const POST = async (req: NextRequest) => {
       // Don't fail the request if activity creation fails
     }
 
-    // ✅ OPTIMIZED: Update cache instead of just invalidating
-    console.log('\n========================================');
-    console.log('🔄 UPDATING CACHE AFTER MATERIAL ADD');
-    console.log('========================================');
-
+    // Rule I: delete the material cache entries of every project this request
+    // bought for. They are not rewritten with the full stock list: that list
+    // would include used-up batches and ignore each entry's page and filters.
     try {
-      // Get all cache keys for this project's materials
-      const materialKeys = await safeRedisKeysCache(`material:*`);
-      console.log(`📋 Found ${materialKeys.length} cache keys to update`);
-
-      if (materialKeys.length > 0) {
-        // Update each cached response with the new materials
-        for (const cacheKey of materialKeys) {
-          try {
-            const cachedData = await safeRedisGetCache(cacheKey);
-            if (cachedData) {
-              const parsedCache = JSON.parse(cachedData);
-              // Check if this cache entry is for the same project
-              if (parsedCache.MaterialAvailable && Array.isArray(parsedCache.MaterialAvailable)) {
-                console.log(`🔄 Updating cache key: ${cacheKey}`);
-                // Get fresh data from database for this specific cache configuration
-                const cacheKeyParts = cacheKey.split(':');
-                const cachedProjectId = cacheKeyParts[1];
-
-                // Only update if it matches our project
-                if (cachedProjectId && materialItems[0]?.projectId === cachedProjectId) {
-                  // Fetch fresh data from database
-                  const freshProject = await Projects.findById(cachedProjectId);
-                  if (freshProject && freshProject.MaterialAvailable) {
-                    // Update the cached response with fresh data
-                    parsedCache.MaterialAvailable = freshProject.MaterialAvailable;
-                    parsedCache.pagination.totalItems = freshProject.MaterialAvailable.length;
-                    parsedCache.pagination.totalPages = Math.ceil(
-                      freshProject.MaterialAvailable.length / (parsedCache.pagination.itemsPerPage || 20)
-                    );
-
-                    // Save updated cache with same expiration (24 hours)
-                    await safeRedisSetCache(cacheKey, JSON.stringify(parsedCache), 'EX', 86400);
-                    console.log(`✅ Cache updated: ${cacheKey}`);
-                  }
-                }
-              }
-            }
-          } catch (updateError) {
-            console.error(`❌ Error updating cache key ${cacheKey}:`, updateError);
-            // If update fails, delete the key to force fresh fetch
-            await safeRedisDelCache(cacheKey);
-          }
-        }
+      const touchedProjects = new Set(results.filter((r) => r.success && r.input.projectId).map((r) => String(r.input.projectId)));
+      for (const touched of touchedProjects) {
+        await invalidateCachePattern(`material:${touched}:*`);
+        await safeRedisDelCache(`project:${touched}`);
       }
-
-      // Also invalidate project-level caches (these are simpler to regenerate)
-      await invalidateCachePattern(`project:*`);
       await invalidateCachePattern(`projects:*`);
-
-      console.log('✅ Cache update completed successfully');
-      console.log('========================================\n');
     } catch (cacheError) {
-      console.error('❌ Cache update error:', cacheError);
-      // If cache update fails, fall back to invalidation
-      console.log('⚠️ Falling back to cache invalidation...');
-      await invalidateCachePattern(`material:*`);
+      console.error('❌ Cache invalidation after material add failed:', cacheError);
     }
 
     return NextResponse.json(
@@ -1138,88 +1096,16 @@ export const POST = async (req: NextRequest) => {
   }
 };
 
-// ─── PUT: Replace MaterialAvailable array ────────────────────────────────────
-export const PUT = async (req: NextRequest) => {
-  // Bearer token authentication
-  let session: Session;
-  try {
-    session = await checkValidClient(req, ["user", "superadmin"]);
-  } catch (error) {
-    return NextResponse.json(
-      { success: false, message: error instanceof Error ? error.message : "Unauthorized" },
-      { status: authStatus(error) }
-    );
-  }
-  
-  try {
-    const { searchParams } = new URL(req.url);
-    const projectId = searchParams.get("projectId");
+// PUT /api/material (replace the whole MaterialAvailable array) was removed in
+// Step 3A: no app called it, and it could overwrite every bill and payment.
 
-    if (!projectId) {
-      return NextResponse.json(
-        { success: false, message: "Project ID is required" },
-        { status: 400 }
-      );
-    }
-
-    if (!Types.ObjectId.isValid(projectId)) {
-      return NextResponse.json(
-        { success: false, message: "Invalid project ID format" },
-        { status: 400 }
-      );
-    }
-    const denied = await projectAccessError(session, projectId);
-    if (denied) return denied;
-
-    await connect();
-    const body = await req.json();
-    const { MaterialAvailable } = body;
-
-    if (!MaterialAvailable || !Array.isArray(MaterialAvailable)) {
-      return NextResponse.json(
-        { success: false, message: "MaterialAvailable must be an array" },
-        { status: 400 }
-      );
-    }
-
-    const updatedProject = await Projects.findByIdAndUpdate(
-      projectId,
-      { MaterialAvailable },
-      { new: true, fields: { MaterialAvailable: 1 } }
-    );
-
-    if (!updatedProject) {
-      return NextResponse.json(
-        { success: false, message: "Project not found or update failed" },
-        { status: 404 }
-      );
-    }
-
-    // Invalidate cache for this project (PUT)
-    await invalidateCachePattern(`material:${projectId}:*`);
-    await safeRedisDelCache(`project:${projectId}`);
-    await invalidateCachePattern(`projects:*`);
-
-    return NextResponse.json(
-      {
-        success:           true,
-        message:           "MaterialAvailable updated successfully",
-        MaterialAvailable: updatedProject.MaterialAvailable,
-      },
-      { status: 200 }
-    );
-  } catch (error: unknown) {
-    console.log(error);
-    return NextResponse.json(
-      {
-        success: false,
-        message: "Unable to update MaterialAvailable",
-        error: error instanceof Error ? error.message : String(error),
-      },
-      { status: 500 }
-    );
-  }
-};
+type RouteAnswer = { kind: "answer"; response: NextResponse };
+const answer = (body: Record<string, unknown>, status: number): RouteAnswer => ({
+  kind: "answer",
+  response: NextResponse.json(body, { status }),
+});
+const conflictAnswer = (error: unknown): NextResponse | null =>
+  error instanceof ConflictError ? NextResponse.json({ success: false, message: error.message }, { status: 409 }) : null;
 
 // ─── PATCH: Edit a single MaterialAvailable entry (only if unused) ───────────
 export const PATCH = async (req: NextRequest) => {
@@ -1257,40 +1143,9 @@ export const PATCH = async (req: NextRequest) => {
 
     await connect();
 
+    // Only these fields can be edited; billAmount and payment fields never come from the app
     const body = await req.json();
     const { name, unit, qnt: rawQnt, perUnitCost: rawPerUnitCost, specs, contractor_name } = body || {};
-
-    const project = await Projects.findById(projectId);
-    if (!project) {
-      return NextResponse.json(
-        { success: false, message: "Project not found" },
-        { status: 404 }
-      );
-    }
-
-    const availableArr = (project.MaterialAvailable || []) as MaterialSubdoc[];
-    const target = availableArr.find((m) => String(m._id) === materialId);
-
-    if (!target) {
-      return NextResponse.json(
-        { success: false, message: "Material not found" },
-        { status: 404 }
-      );
-    }
-
-    // ── Unused guard: block editing if this material has already been used ──
-    // Usage entries match imported entries by name + unit (no batch _id reference)
-    const usedArr = (project.MaterialUsed || []) as MaterialSubdoc[];
-    const hasBeenUsed = usedArr.some(
-      (u) => u.name === target.name && u.unit === target.unit
-    );
-
-    if (hasBeenUsed) {
-      return NextResponse.json(
-        { success: false, message: "Cannot edit stock that has already been used" },
-        { status: 409 }
-      );
-    }
 
     // ── Validate provided numeric fields (mirror POST rules) ──
     const qnt = rawQnt !== undefined
@@ -1314,23 +1169,94 @@ export const PATCH = async (req: NextRequest) => {
       );
     }
 
-    // ── Apply changes ──
-    const oldTotalCost = Number(target.totalCost || 0);
+    // Read, check, and write only if the batch still has the values read (rule G)
+    let outcome: RouteAnswer | { kind: "saved"; material: any; projectInfo: any };
+    try {
+      outcome = await retryOnConflict(async () => {
+        const project: any = await Projects.findById(projectId).select("name clientId MaterialAvailable MaterialUsed").lean();
+        if (!project) return answer({ success: false, message: "Project not found" }, 404);
 
-    if (name !== undefined) target.name = name;
-    if (unit !== undefined) target.unit = unit;
-    if (specs !== undefined) target.specs = specs;
-    if (contractor_name !== undefined) target.contractor_name = contractor_name || undefined;
-    if (qnt !== undefined) target.qnt = Number(qnt);
-    if (perUnitCost !== undefined) target.perUnitCost = Number(perUnitCost);
+        const target = ((project.MaterialAvailable || []) as any[]).find((m) => String(m._id) === materialId);
+        if (!target) return answer({ success: false, message: "Material not found" }, 404);
 
-    const newTotalCost = Number(target.qnt || 0) * Number(target.perUnitCost || 0);
-    target.totalCost = newTotalCost;
+        // Rule B: stock moved to or from another site keeps its bill as it is
+        if (hasMovedStock(target)) return answer({ success: false, message: movedMessage(target) }, 409);
 
-    // Keep project.spent consistent with the cost delta
-    project.spent = (project.spent || 0) + (newTotalCost - oldTotalCost);
+        // ── Unused guard: block editing if this material has already been used ──
+        // Usage entries match imported entries by name + unit (no batch _id reference)
+        const hasBeenUsed = ((project.MaterialUsed || []) as MaterialSubdoc[]).some(
+          (u) => u.name === target.name && u.unit === target.unit
+        );
+        if (hasBeenUsed) return answer({ success: false, message: "Cannot edit stock that has already been used" }, 409);
 
-    await project.save();
+        // ── Apply changes ──
+        const edited: any = { ...target };
+        const set: Record<string, unknown> = {};
+        const unset: Record<string, ""> = {};
+        if (name !== undefined) set["MaterialAvailable.$[b].name"] = edited.name = name;
+        if (unit !== undefined) set["MaterialAvailable.$[b].unit"] = edited.unit = unit;
+        if (specs !== undefined) set["MaterialAvailable.$[b].specs"] = edited.specs = specs;
+        if (contractor_name !== undefined) {
+          if (contractor_name) set["MaterialAvailable.$[b].contractor_name"] = edited.contractor_name = contractor_name;
+          else {
+            unset["MaterialAvailable.$[b].contractor_name"] = "";
+            delete edited.contractor_name;
+          }
+        }
+        if (qnt !== undefined) set["MaterialAvailable.$[b].qnt"] = edited.qnt = Number(qnt);
+        if (perUnitCost !== undefined) set["MaterialAvailable.$[b].perUnitCost"] = edited.perUnitCost = Number(perUnitCost);
+
+        const oldTotalCost = Number(target.totalCost || 0);
+        const newTotalCost = Number(edited.qnt || 0) * Number(edited.perUnitCost || 0);
+        set["MaterialAvailable.$[b].totalCost"] = edited.totalCost = newTotalCost;
+
+        // The payment status is worked out again from the new total, and the
+        // total can't go below what was already paid to the vendor
+        if (target.paymentStatus != null) {
+          const paid = Number(target.amountPaid) || 0;
+          if (newTotalCost < paid - MONEY_SLACK) {
+            return answer(
+              {
+                success: false,
+                message: `The new total ₹${newTotalCost.toLocaleString("en-IN")} is below the ₹${paid.toLocaleString("en-IN")} already paid for this purchase`,
+              },
+              400
+            );
+          }
+          set["MaterialAvailable.$[b].paymentStatus"] = edited.paymentStatus = paymentStatusFor(newTotalCost, paid);
+        }
+
+        const written = await Projects.updateOne(
+          { _id: project._id, MaterialAvailable: { $elemMatch: unchangedSince(target, BATCH_STATE_FIELDS) } },
+          {
+            $set: set,
+            ...(Object.keys(unset).length ? { $unset: unset } : {}),
+            // Keep project.spent consistent with the cost delta
+            $inc: { spent: newTotalCost - oldTotalCost },
+          },
+          { arrayFilters: [{ "b._id": target._id }] }
+        );
+        if (written.matchedCount === 0) return "conflict";
+        return { kind: "saved", material: edited, projectInfo: project };
+      });
+    } catch (error) {
+      const conflict = conflictAnswer(error);
+      if (conflict) return conflict;
+      throw error;
+    }
+    if (outcome.kind === "answer") return outcome.response;
+    const { material } = outcome;
+
+    // Keep the promise (PaymentCommitment) in step with the new bill
+    try {
+      if (material.paymentStatus === "full") {
+        await autoResolveCommitment("material", material._id, "paid_full");
+      } else if (material.paymentStatus === "partial" || material.paymentStatus === "unpaid") {
+        await refreshCommitmentAmountIfActive("material", material._id, dueOf(material), billOf(material));
+      }
+    } catch (commitmentError) {
+      console.error("⚠️ Payment commitment update after edit failed (non-fatal):", commitmentError);
+    }
 
     // Invalidate cache for this project (same as DELETE)
     await invalidateCachePattern(`material:${projectId}:*`);
@@ -1341,7 +1267,7 @@ export const PATCH = async (req: NextRequest) => {
       {
         success:  true,
         message:  "Material updated successfully",
-        material: target,
+        material,
       },
       { status: 200 }
     );
@@ -1394,27 +1320,46 @@ export const DELETE = async (req: NextRequest) => {
 
     await connect();
 
-    const project = await Projects.findById(projectId);
-    if (!project) {
-      return NextResponse.json(
-        { success: false, message: "Project not found" },
-        { status: 404 }
-      );
+    // Read, check, and remove only this batch, only if it still has the values
+    // read (rule G). Never rewrite the whole MaterialAvailable list.
+    let outcome: RouteAnswer | { kind: "deleted"; materialAvailable: any[] };
+    try {
+      outcome = await retryOnConflict(async () => {
+        const project: any = await Projects.findById(projectId).select("MaterialAvailable").lean();
+        if (!project) return answer({ success: false, message: "Project not found" }, 404);
+
+        const target = ((project.MaterialAvailable || []) as any[]).find((m) => String(m._id) === materialId);
+        if (!target) return answer({ success: false, message: "Material not found" }, 404);
+
+        // Rule F: a due on stock that was partly used or moved can't be deleted away
+        const due = dueOf(target);
+        if (due > 0 && wasUsedOrMoved(target)) {
+          return answer(
+            {
+              success: false,
+              message: `₹${due.toLocaleString("en-IN")} is still due on this purchase, and some of its stock was used or moved. Record the payment before deleting it.`,
+            },
+            409
+          );
+        }
+
+        // Only what is left is taken off what the project spent (quantity × rate):
+        // stock already used was really spent, and stock moved away was already moved
+        const left = (Number(target.qnt) || 0) * (Number(target.perUnitCost) || 0);
+        const updated: any = await Projects.findOneAndUpdate(
+          { _id: project._id, MaterialAvailable: { $elemMatch: unchangedSince(target, BATCH_STATE_FIELDS) } },
+          { $pull: { MaterialAvailable: { _id: target._id } }, $inc: { spent: -left } },
+          { new: true, projection: { MaterialAvailable: 1 } }
+        ).lean();
+        if (!updated) return "conflict";
+        return { kind: "deleted", materialAvailable: updated.MaterialAvailable || [] };
+      });
+    } catch (error) {
+      const conflict = conflictAnswer(error);
+      if (conflict) return conflict;
+      throw error;
     }
-
-    const initialLength = project.MaterialAvailable?.length || 0;
-    project.MaterialAvailable = (project.MaterialAvailable || []).filter(
-      (m: MaterialSubdoc) => String(m._id) !== materialId
-    );
-
-    if (project.MaterialAvailable.length === initialLength) {
-      return NextResponse.json(
-        { success: false, message: "Material not found" },
-        { status: 404 }
-      );
-    }
-
-    await project.save();
+    if (outcome.kind === "answer") return outcome.response;
 
     // The batch is gone, so its payments stop counting toward the partnership
     await voidLedgerForSource("material", [materialId], "Material batch deleted");
@@ -1428,7 +1373,7 @@ export const DELETE = async (req: NextRequest) => {
       {
         success:           true,
         message:           "Material deleted successfully",
-        MaterialAvailable: project.MaterialAvailable,
+        MaterialAvailable: withoutUsedUp(outcome.materialAvailable),
       },
       { status: 200 }
     );
