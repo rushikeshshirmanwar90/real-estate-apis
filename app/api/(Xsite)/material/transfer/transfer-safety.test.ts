@@ -208,3 +208,45 @@ it("refuses to move more than is left", async () => {
   expect((await move(1)).status).toBe(400);
   expect(new Types.ObjectId(CEMENT)).toBeTruthy();
 });
+
+describe("stock moved twice (A → B → C, then back to A)", () => {
+  const SITE_C = "64b000000000000000000b03";
+  const moveFrom = (from: string, to: string, variantId: string, quantity: number) =>
+    call(transfer, "POST", "/api/material/transfer", {
+      fromProjectId: from, toProjectId: to, materialName: "Cement", unit: "bags", variantId, quantity, specs: {}, clientId: COMPANY,
+    });
+  const cementAt = async (site: string) => (await readProject(site)).MaterialAvailable.filter((m: any) => m.name === "Cement");
+
+  it("keeps the whole due at the site that bought it, once, and the cost follows the stock", async () => {
+    await seedProject(SITE_A, { batches: [shree()], spent: 35000 });
+    await seedProject(SITE_B);
+    await seedProject(SITE_C, { name: "Site C" });
+
+    expect((await moveFrom(SITE_A, SITE_B, CEMENT, 40)).status).toBe(200);
+    const [atB] = await cementAt(SITE_B);
+    expect((await moveFrom(SITE_B, SITE_C, String(atB._id), 30)).status).toBe(200);
+    const [atC] = await cementAt(SITE_C);
+    expect((await moveFrom(SITE_C, SITE_A, String(atC._id), 10)).status).toBe(200);
+
+    // A: the bill stays on its own batch; stock that came back is a separate moved-in batch
+    const atA = await cementAt(SITE_A);
+    expect(atA).toHaveLength(2);
+    expect(atA.find((m: any) => String(m._id) === CEMENT)).toMatchObject({ qnt: 60, totalCost: 21000, billAmount: 35000, amountPaid: 0 });
+    expect(atA.find((m: any) => String(m._id) !== CEMENT)).toMatchObject({ qnt: 10, totalCost: 3500, billAmount: 0 });
+    // B and C: moving on never turns their billAmount 0 into a bill
+    expect(await cementAt(SITE_B)).toEqual([expect.objectContaining({ qnt: 10, totalCost: 3500, billAmount: 0 })]);
+    expect(await cementAt(SITE_C)).toEqual([expect.objectContaining({ qnt: 20, totalCost: 7000, billAmount: 0 })]);
+
+    // Cost: the 100 bags cost ₹35,000 in all, wherever they are now
+    const spent = await Promise.all([SITE_A, SITE_B, SITE_C].map(async (s) => (await readProject(s)).spent));
+    expect(spent).toEqual([24500, 3500, 7000]);
+
+    // Due: ₹35,000 once, payable only at Site A
+    const payAt = (site: string, ids: string[]) =>
+      call(pay, "POST", "/api/material/payment", { projectId: site, clientId: COMPANY, materialIds: ids, amountPaid: 50000 });
+    expect((await payAt(SITE_B, [String(atB._id)])).status).toBe(404);
+    expect((await payAt(SITE_C, [String(atC._id)])).status).toBe(404);
+    const paid = await payAt(SITE_A, atA.map((m: any) => String(m._id)));
+    expect(paid.body.data.appliedAmount).toBe(35000);
+  });
+});

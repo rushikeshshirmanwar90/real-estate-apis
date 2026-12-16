@@ -20,8 +20,9 @@ jest.mock("@/lib/services/notificationService", () => ({
 import mongoose, { Types } from "mongoose";
 import { POST as pay } from "./route";
 import { POST as buy, PATCH as edit, DELETE as remove } from "../route";
+import { POST as transfer } from "../transfer/route";
 import { clearTestDatabase, holdReadsUntilAll, pauseAfterRead, startTestDatabase, stopTestDatabase } from "@/lib/testing/replSetDb";
-import { COMPANY, SITE_A, call, readBatch, readProject, seedProject } from "@/lib/testing/materialHarness";
+import { COMPANY, SITE_A, SITE_B, call, readBatch, readProject, seedProject } from "@/lib/testing/materialHarness";
 
 jest.setTimeout(60_000);
 
@@ -187,5 +188,52 @@ describe("a payment at the same moment as another change loses nothing", () => {
     expect(removed.status).toBe(200);
     expect(await readBatch(SITE_A, CEMENT)).toMatchObject({ amountPaid: 10000, paymentStatus: "partial" });
     expect(await readBatch(SITE_A, SPARE)).toBeNull();
+  });
+
+  // A transfer saves the bill in billAmount and lowers totalCost; a payment
+  // that read the batch before must not use the old totalCost as the bill
+  const move40 = () =>
+    call(transfer, "POST", "/api/material/transfer", {
+      fromProjectId: SITE_A, toProjectId: SITE_B, materialName: "Cement", unit: "bags", variantId: CEMENT,
+      quantity: 40, specs: {}, clientId: COMPANY,
+    });
+  const afterPayAndMove = {
+    qnt: 60, totalCost: 21000, billAmount: 35000, amountPaid: 10000, paymentStatus: "partial",
+  };
+
+  it("…as a transfer of the same batch", async () => {
+    await seedProject(SITE_A, { batches: [unpaidCement], spent: 35000 });
+    await seedProject(SITE_B);
+    // The transfer reads both sites (2 reads), the payment reads Site A once
+    const release = holdReadsUntilAll("Projects", 3);
+    const [paid, moved] = await Promise.all([payFor(CEMENT, 10000), move40()]).finally(release);
+    expect(paid.status).toBe(200);
+    expect(moved.status).toBe(200);
+    expect(await readBatch(SITE_A, CEMENT)).toMatchObject(afterPayAndMove);
+  });
+
+  it("…when a transfer writes after the payment was saved", async () => {
+    await seedProject(SITE_A, { batches: [unpaidCement], spent: 35000 });
+    await seedProject(SITE_B);
+    const [paid, moved] = await payWhilePaused(1, move40);
+    expect(paid.status).toBe(200);
+    expect(moved.status).toBe(200);
+    expect(await readBatch(SITE_A, CEMENT)).toMatchObject(afterPayAndMove);
+  });
+
+  it("…when the payment writes after a transfer was saved: it pays against the whole bill", async () => {
+    await seedProject(SITE_A, { batches: [unpaidCement], spent: 35000 });
+    await seedProject(SITE_B);
+    const paused = pauseAfterRead("Projects", 1);
+    const paying = payFor(CEMENT, 30000);
+    await paused.reached;
+    const moved = await move40();
+    paused.open();
+    const paid = await paying;
+    expect(moved.status).toBe(200);
+    expect(paid.status).toBe(200);
+    // Bill ₹35,000: ₹30,000 is applied in full, though totalCost is now ₹21,000
+    expect(paid.body.data.appliedAmount).toBe(30000);
+    expect(await readBatch(SITE_A, CEMENT)).toMatchObject({ billAmount: 35000, amountPaid: 30000, paymentStatus: "partial" });
   });
 });
