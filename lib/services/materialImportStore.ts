@@ -1,5 +1,5 @@
 // Database side of the super-admin Excel material import (see materialImport.ts for the rules).
-import { Types } from "mongoose";
+import { mongo, Types } from "mongoose";
 import connect from "@/lib/db";
 import { Projects } from "@/lib/models/Project";
 import { MiniSection } from "@/lib/models/Xsite/mini-section";
@@ -125,7 +125,7 @@ export const applyImport = async (ctx: ProjectContext, plan: ImportPlan, fileNam
     const stored = (await Projects.collection.findOne(
       { _id: new Types.ObjectId(ctx.projectId) },
       { projection: { MaterialAvailable: 1 } }
-    )) as { MaterialAvailable?: Record<string, any>[] } | null;
+    )) as { MaterialAvailable?: StoredEntry[] } | null;
     const byId = new Map((stored?.MaterialAvailable ?? []).filter((m) => m.importId === importId).map((m) => [String(m._id), m]));
     const snapshot = stock.map((a) => {
       const m = byId.get(String(a._id));
@@ -195,6 +195,22 @@ export const applyImport = async (ctx: ProjectContext, plan: ImportPlan, fileNam
 
 export class UndoBlockedError extends Error {}
 
+/** A MaterialAvailable / MaterialUsed entry as read from the collection */
+type StoredEntry = {
+  _id?: unknown;
+  importId?: string;
+  name?: string;
+  unit?: string;
+  specs?: unknown;
+  qnt?: number;
+  perUnitCost?: number;
+  totalCost?: number;
+  contractor_name?: string | null;
+  paymentStatus?: string | null;
+  amountPaid?: number | null;
+  billAmount?: number | null;
+};
+
 type StockSnapshot = {
   id: string;
   qnt: number;
@@ -236,7 +252,7 @@ const unchangedSinceImport = (s: StockSnapshot, importId: string): Record<string
 const sameValue = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
 
 /** Why this stock entry blocks the undo, or null if it is unchanged */
-const whatChanged = (s: StockSnapshot, m: Record<string, any> | undefined): string | null => {
+const whatChanged = (s: StockSnapshot, m: StoredEntry | undefined): string | null => {
   if (!m) return "was used up or deleted in the app";
   if (m.billAmount !== undefined && m.billAmount !== null) return "was moved to another site";
   if (isLegacySnapshot(s)) {
@@ -285,14 +301,14 @@ export const undoImport = async (importId: string) => {
     {
       $pull: { MaterialAvailable: { importId }, MaterialUsed: { importId } },
       $inc: { spent: -Number(record.totalCost || 0) },
-    } as any
+    } as unknown as mongo.UpdateFilter<mongo.Document>
   );
 
   if (removed.matchedCount === 0) {
     const project = (await Projects.collection.findOne(
       { _id: projectId },
       { projection: { MaterialAvailable: 1, MaterialUsed: 1 } }
-    )) as { MaterialAvailable?: Record<string, any>[]; MaterialUsed?: Record<string, any>[] } | null;
+    )) as { MaterialAvailable?: StoredEntry[]; MaterialUsed?: StoredEntry[] } | null;
     const available = project?.MaterialAvailable ?? [];
     const leftOver = [...available, ...(project?.MaterialUsed ?? [])].some((m) => m.importId === importId);
     if (!leftOver) {
