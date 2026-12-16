@@ -131,6 +131,16 @@ export const MaterialSchema = new Schema(
       min: 0,
     },
 
+    // The vendor's original bill, saved the first time some of this stock is
+    // moved to another site (a transfer lowers totalCost, not the bill).
+    // 0 on stock that arrived by transfer: nothing is owed for it here.
+    // Due = (billAmount ?? totalCost) − amountPaid. Never taken from a request.
+    billAmount: {
+      type: Number,
+      required: false,
+      min: 0,
+    },
+
     // Vendor bill date entered by the user on the payment step. Optional —
     // materials added before this field existed (or without a bill) stay undefined.
     billingDate: {

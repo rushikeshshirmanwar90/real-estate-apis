@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Types } from "mongoose";
 import { errorResponse, successResponse } from "@/lib/models/utils/API";
 import { requireValidClient } from "@/lib/utils/client-validation";
+import { stripUsedUpBatches } from "@/lib/services/materialStock";
 import { 
   safeRedisGetCache, 
   safeRedisSetCache, 
@@ -94,7 +95,7 @@ export const GET = async (req: NextRequest) => {
     if (cachedData) {
       const cacheValue = JSON.parse(cachedData);
           console.log('📦 Returning cached staff data');
-          return successResponse(cacheValue, "Staff member retrieved successfully (cached)");
+          return successResponse(stripUsedUpBatches(cacheValue), "Staff member retrieved successfully (cached)");
         }
       } else {
         console.log('⚡ Skipping cache - fetching fresh data');
@@ -205,7 +206,7 @@ export const GET = async (req: NextRequest) => {
         // Cache the staff data with 24-hour expiration
         await safeRedisSetCache(cacheKey, JSON.stringify(staffObj), 'EX', 86400);
         
-        return successResponse(staffObj, "Staff member retrieved successfully with all projects");
+        return successResponse(stripUsedUpBatches(staffObj), "Staff member retrieved successfully with all projects");
       }
 
       // ✅ Original logic: Find staff by ID and check if they're assigned to the specified client
@@ -235,7 +236,7 @@ export const GET = async (req: NextRequest) => {
           }));
       }
       
-      return successResponse(staffObj, "Staff member retrieved successfully");
+      return successResponse(stripUsedUpBatches(staffObj), "Staff member retrieved successfully");
     }
 
     // Get specific staff by email
@@ -250,7 +251,7 @@ export const GET = async (req: NextRequest) => {
       const cachedData = await safeRedisGetCache(cacheKey);
     if (cachedData) {
       const cacheValue = JSON.parse(cachedData);
-        return successResponse(cacheValue, "Staff member retrieved successfully (cached)");
+        return successResponse(stripUsedUpBatches(cacheValue), "Staff member retrieved successfully (cached)");
       }
 
       // ✅ Find staff by email and check if they're assigned to the specified client
@@ -280,7 +281,7 @@ export const GET = async (req: NextRequest) => {
           }));
       }
       
-      return successResponse(staffObj, "Staff member retrieved successfully");
+      return successResponse(stripUsedUpBatches(staffObj), "Staff member retrieved successfully");
     }
 
     // ✅ Get all staff members filtered by clientId

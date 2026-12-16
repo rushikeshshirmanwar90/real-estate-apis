@@ -9,6 +9,7 @@ import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/validation";
 import { requireValidClient } from "@/lib/utils/client-validation";
 import { checkValidClient, authStatus } from "@/lib/auth";
+import { withoutUsedUp } from "@/lib/services/materialStock";
 
 export const GET = async (req: NextRequest) => {
   // Bearer token authentication
@@ -133,7 +134,8 @@ export const GET = async (req: NextRequest) => {
       return {
         ...project,
         // Use embedded materials from project
-        MaterialAvailable: project.MaterialAvailable || [],
+        // Used-up batches kept while money is due are left out, so the totals stay as before (Step 3A, rule J)
+        MaterialAvailable: withoutUsedUp(project.MaterialAvailable),
         MaterialUsed: project.MaterialUsed || [],
         // Combine embedded and separate labor data
         Labors: allLabors,

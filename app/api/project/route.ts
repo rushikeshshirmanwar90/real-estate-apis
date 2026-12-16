@@ -11,6 +11,7 @@ import { logger } from "@/lib/utils/logger";
 import { requireValidClient } from "@/lib/utils/client-validation";
 import { logActivity, extractUserInfo } from "@/lib/utils/activity-logger";
 import { safeRedisOperation  } from "@/lib/redis";
+import { stripUsedUpBatches } from "@/lib/services/materialStock";
 import { 
   safeRedisGetCache, 
   safeRedisSetCache, 
@@ -88,7 +89,7 @@ export const GET = async (req: NextRequest) => {
       );
       if (cacheValue) {
         cacheValue = JSON.parse(cacheValue);
-        return successResponse(cacheValue, "Project retrieved successfully (cached)");
+        return successResponse(stripUsedUpBatches(cacheValue), "Project retrieved successfully (cached)");
       }
 
       // Build query for single project
@@ -115,7 +116,7 @@ export const GET = async (req: NextRequest) => {
         null
       );
 
-      return successResponse(project, "Project retrieved successfully");
+      return successResponse(stripUsedUpBatches(project), "Project retrieved successfully");
     }
 
     // Check cache for projects list
@@ -126,7 +127,7 @@ export const GET = async (req: NextRequest) => {
     );
     if (cacheValue) {
       cacheValue = JSON.parse(cacheValue);
-      return successResponse(cacheValue, `Retrieved ${Array.isArray(cacheValue) ? cacheValue.length : 0} project(s) successfully (cached)`);
+      return successResponse(stripUsedUpBatches(cacheValue), `Retrieved ${Array.isArray(cacheValue) ? cacheValue.length : 0} project(s) successfully (cached)`);
     }
 
     // Build query for multiple projects
@@ -151,7 +152,7 @@ export const GET = async (req: NextRequest) => {
     );
 
     return successResponse(
-      projects,
+      stripUsedUpBatches(projects),
       `Retrieved ${projects.length} project(s) successfully${excludeMaterials ? ' (optimized - materials excluded)' : ''}`
     );
   } catch (error: unknown) {

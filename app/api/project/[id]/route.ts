@@ -20,6 +20,7 @@ import { logger } from "@/lib/utils/logger";
 import { requireValidClient } from "@/lib/utils/client-validation";
 import { logActivity, extractUserInfo } from "@/lib/utils/activity-logger";
 import { safeRedisDelCache, safeRedisKeysCache } from "@/lib/utils/redis-helpers";
+import { stripUsedUpBatches } from "@/lib/services/materialStock";
 
 // GET /api/project caches each project and the per-company lists for 24h, and
 // GET /api/completion caches the project's completed flag, which the app reads,
@@ -112,7 +113,8 @@ export const GET = async (
 
     const project = projectResult as ProjectDocument;
 
-    return successResponse(project, "Project retrieved successfully");
+    // Used-up batches kept while money is due are not for old app versions (Step 3A, rule J)
+    return successResponse(stripUsedUpBatches(project), "Project retrieved successfully");
   } catch (error: unknown) {
     logger.error("Error fetching project", error);
     return errorResponse("Failed to fetch project", 500);

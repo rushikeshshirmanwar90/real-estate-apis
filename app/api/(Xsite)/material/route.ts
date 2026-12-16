@@ -28,6 +28,7 @@ import {
   resolvePaymentAttribution,
   voidLedgerForSource,
 } from "@/lib/services/partnershipService";
+import { MONEY_SLACK } from "@/lib/services/materialStock";
 
 type Specs = Record<string, unknown>;
 
@@ -177,6 +178,25 @@ const attachCommitments = async (materials: any[]): Promise<any[]> => {
   }));
 };
 
+// Which batches a list shows (rule E): those with stock left, and, only when the
+// new app asks with includeUsedUp=1, used-up batches that still have money due.
+// Same rule as isShownInList() in lib/services/materialStock.ts.
+const shownBatchesMatch = (includeUsedUp: boolean) => {
+  const inStock = { "MaterialAvailable.qnt": { $gt: 0 } };
+  if (!includeUsedUp) return { $match: inStock };
+  const m = "$MaterialAvailable";
+  const bill = { $ifNull: [`${m}.billAmount`, { $ifNull: [`${m}.totalCost`, 0] }] };
+  const moneyDue = {
+    $expr: {
+      $and: [
+        { $ne: [{ $ifNull: [`${m}.paymentStatus`, null] }, null] },
+        { $gt: [{ $subtract: [bill, { $ifNull: [`${m}.amountPaid`, 0] }] }, MONEY_SLACK] },
+      ],
+    },
+  };
+  return { $match: { $or: [inStock, moneyDue] } };
+};
+
 // ─── GET: Fetch MaterialAvailable ────────────────────────────
 export const GET = async (req: NextRequest) => {
   // Bearer token authentication
@@ -199,6 +219,9 @@ export const GET = async (req: NextRequest) => {
     const page         = parseInt(searchParams.get("page") || "1");
     const limit        = Math.min(parseInt(searchParams.get("limit") || "10"), 5000); // ✅ Pagination: default 10, max 5000
     const cacheBuster  = searchParams.get("_t");                // ✅ Cache busting parameter (ignored, just for client-side cache bypass)
+    // Batches used up (quantity 0) are kept while money is due on them. Old app
+    // versions must not see them; the new app asks for them with includeUsedUp=1.
+    const includeUsedUp = searchParams.get("includeUsedUp") === "1";
 
     if (!projectId || !clientId) {
       return NextResponse.json(
@@ -229,7 +252,7 @@ export const GET = async (req: NextRequest) => {
     await connect();
 
     // Check cache first (exclude cache buster from cache key)
-    const cacheKey = `material:${projectId}:${clientId}:${sectionId || 'all'}:${sortBy}:${sortOrder}:${page}:${limit}`;
+    const cacheKey = `material:${projectId}:${clientId}:${sectionId || 'all'}:${sortBy}:${sortOrder}:${page}:${limit}${includeUsedUp ? ':usedUp' : ''}`;
     console.log(`🔍 Cache key: ${cacheKey}${cacheBuster ? ` (cache buster: ${cacheBuster})` : ''}`);
 
     // `_t` (cache buster) = caller wants fresh data, so bypass the cached copy.
@@ -255,7 +278,8 @@ export const GET = async (req: NextRequest) => {
           path: "$MaterialAvailable",
           preserveNullAndEmptyArrays: false,
         },
-      }
+      },
+      shownBatchesMatch(includeUsedUp),
     ];
 
     // ✅ NEW: Add section filtering if provided
@@ -335,7 +359,8 @@ export const GET = async (req: NextRequest) => {
           path: "$MaterialAvailable",
           preserveNullAndEmptyArrays: false,
         },
-      }
+      },
+      shownBatchesMatch(includeUsedUp),
     ];
 
     // Add same section filtering for count
