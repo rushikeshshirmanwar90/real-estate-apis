@@ -19,6 +19,7 @@ jest.mock("@/lib/services/notificationService", () => ({
 
 import mongoose, { Types } from "mongoose";
 import * as materialRoute from "./route";
+import { Projects } from "@/lib/models/Project";
 import { clearTestDatabase, startTestDatabase, stopTestDatabase } from "@/lib/testing/replSetDb";
 import { SITE_A, SITE_B, type BatchSeed, cacheStore, call, readBatch, readProject, seedProject } from "@/lib/testing/materialHarness";
 
@@ -106,6 +107,42 @@ describe("POST /api/material: which purchases merge", () => {
     await purchase();
     expect(cacheStore.has(`material:${SITE_A}:c:all:createdAt:desc:1:10`)).toBe(false);
     expect(cacheStore.get(`material:${SITE_B}:c:all:createdAt:desc:1:10`)).toBe(JSON.stringify({ MaterialAvailable: [], pagination: {} }));
+  });
+});
+
+describe("POST /api/material: one item of a purchase fails", () => {
+  it("keeps the saved items, logs their activity, and says which item to add again", async () => {
+    await seedProject(SITE_A, { batches: [shree()] });
+    await seedProject(SITE_B);
+    // Reading Site B fails, like a database error in the middle of the request
+    const realFindById = Projects.findById.bind(Projects);
+    jest.spyOn(Projects, "findById").mockImplementation(((id: any, ...rest: any[]) => {
+      if (String(id) === SITE_B) throw new Error("connection reset");
+      return realFindById(id, ...rest);
+    }) as any);
+
+    const res = await call(buy, "POST", "/api/material", [
+      { projectId: SITE_A, materialName: "Cement", unit: "bags", specs: { grade: "OPC 53" }, qnt: 50, perUnitCost: 350, contractor_name: "Shree Traders" },
+      { projectId: SITE_B, materialName: "Sand", unit: "brass", qnt: 2, perUnitCost: 5000 },
+      { projectId: SITE_A, materialName: "Steel", unit: "kg", qnt: 100, perUnitCost: 60 },
+    ]);
+    jest.restoreAllMocks();
+    for (const level of ["log", "warn", "error"] as const) jest.spyOn(console, level).mockImplementation(() => undefined);
+
+    // Same shape old apps read: success, and one result per item with its own success
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.results.map((r: any) => r.success)).toEqual([true, false, true]);
+    expect(res.body.results[1]).toMatchObject({ saved: false, error: expect.stringContaining("Sand") });
+    expect(res.body.results[0]).toMatchObject({ saved: true, action: "merged" });
+    expect(res.body).toMatchObject({ savedCount: 2, failedCount: 1, message: "2 of 3 materials were saved. Add only Sand (brass) again." });
+
+    // The two saved items are stored once, and their activity is there
+    expect((await readBatch(SITE_A, CEMENT)).qnt).toBe(150);
+    const activities = await mongoose.connection.collection("materialactivities").find({ projectId: SITE_A }).toArray();
+    expect(activities).toHaveLength(1);
+    expect(activities[0].materials.map((m: any) => m.name)).toEqual(["Cement", "Steel"]);
+    expect(res.body.activityIds).toEqual([String(activities[0]._id)]);
   });
 });
 
