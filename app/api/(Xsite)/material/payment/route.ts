@@ -22,6 +22,15 @@ import {
 } from "@/lib/services/partnershipService";
 import { syncOrderPaymentsFromSite } from "@/lib/services/vendorPayments";
 import { accountName } from "@/lib/services/orderService";
+import {
+  billOf,
+  ConflictError,
+  dueOf,
+  MONEY_SLACK,
+  paymentStatusFor,
+  retryOnConflict,
+  unchangedSince,
+} from "@/lib/services/materialStock";
 
 // POST /api/material/payment
 // Records a vendor payment against one or more material batches (variants of a
@@ -92,107 +101,123 @@ export const POST = async (request: NextRequest) => {
 
     const idSet = new Set(materialIds.map((id: any) => String(id)));
 
-    const project = await Projects.findOne({
-      _id: new Types.ObjectId(projectId),
-      clientId: new Types.ObjectId(clientId),
-    });
-    if (!project) {
+    // ── Read, work out each batch's share, and write it only if nothing ───
+    // changed in between (another payment, a purchase merged in, an edit).
+    // On a change, read again and retry; after 3 tries answer 409.
+    type Attempt =
+      | { kind: "notFound" | "noTargets" | "alreadyPaid" }
+      | {
+          kind: "saved";
+          project: any;
+          targets: any[];
+          appliedAmount: number;
+          batchUpdates: { id: string; amountPaid: number; paymentStatus: string }[];
+          ledgerLines: LedgerPaymentLine[];
+        };
+    let outcome: Attempt;
+    try {
+      outcome = await retryOnConflict<Attempt>(async () => {
+        const project: any = await Projects.findOne({
+          _id: new Types.ObjectId(projectId),
+          clientId: new Types.ObjectId(clientId),
+        }).lean();
+        if (!project) return { kind: "notFound" };
+
+        // Only batches that already carry a recorded payment status participate, so
+        // this stays consistent with what the card shows as "due".
+        const targets = (project.MaterialAvailable || []).filter(
+          (m: any) => idSet.has(String(m._id)) && m.paymentStatus != null
+        );
+        if (targets.length === 0) return { kind: "noTargets" };
+
+        // Due = (billAmount ?? totalCost) − amountPaid: once some stock moved to
+        // another site, the vendor is still owed the original bill.
+        const totalDueBefore = targets.reduce((sum: number, m: any) => sum + dueOf(m), 0);
+        if (totalDueBefore <= MONEY_SLACK) return { kind: "alreadyPaid" };
+
+        // Clamp so an over-payment never exceeds what's actually owed.
+        let remainingToApply = Math.min(payment, totalDueBefore);
+        const appliedAmount = remainingToApply;
+
+        // Distribute the payment across batches (fill each due in order)
+        const batchUpdates: { id: string; amountPaid: number; paymentStatus: string }[] = [];
+        // One partnership ledger line per batch, so deleting a batch voids only its share
+        const ledgerLines: LedgerPaymentLine[] = [];
+        const unchanged: Record<string, unknown>[] = [];
+        for (const m of targets) {
+          if (remainingToApply <= MONEY_SLACK) break;
+          const due = dueOf(m);
+          if (due <= 0) continue;
+
+          const applyHere = Math.min(due, remainingToApply);
+          const newPaid = (Number(m.amountPaid) || 0) + applyHere;
+          batchUpdates.push({ id: String(m._id), amountPaid: newPaid, paymentStatus: paymentStatusFor(billOf(m), newPaid) });
+          ledgerLines.push({
+            category: "material",
+            amount: applyHere,
+            sourceIds: [m._id],
+            label: m.contractor_name ? `${m.name} — ${m.contractor_name}` : m.name,
+            description: `Payment for ${m.name}`,
+          });
+          unchanged.push({ MaterialAvailable: { $elemMatch: unchangedSince(m, ["amountPaid", "paymentStatus", "totalCost", "billAmount"]) } });
+          remainingToApply -= applyHere;
+        }
+
+        // Update only the affected batches instead of project.save(): a full
+        // save rewrites the whole document from what was read, and re-validates
+        // every embedded document (legacy ones can fail and block the payment).
+        const setOps: Record<string, any> = {};
+        const arrayFilters: Record<string, any>[] = [];
+        batchUpdates.forEach((u, i) => {
+          setOps[`MaterialAvailable.$[b${i}].amountPaid`] = u.amountPaid;
+          setOps[`MaterialAvailable.$[b${i}].paymentStatus`] = u.paymentStatus;
+          arrayFilters.push({ [`b${i}._id`]: new Types.ObjectId(u.id) });
+        });
+        const written = await Projects.updateOne(
+          { _id: project._id, $and: unchanged },
+          { $set: setOps },
+          { arrayFilters }
+        );
+        if (written.matchedCount === 0) return "conflict";
+
+        for (const u of batchUpdates) {
+          const t = targets.find((m: any) => String(m._id) === u.id);
+          t.amountPaid = u.amountPaid;
+          t.paymentStatus = u.paymentStatus;
+        }
+        return { kind: "saved", project, targets, appliedAmount, batchUpdates, ledgerLines };
+      });
+    } catch (error) {
+      if (error instanceof ConflictError) {
+        return NextResponse.json({ success: false, error: error.message }, { status: 409 });
+      }
+      throw error;
+    }
+
+    if (outcome.kind === "notFound") {
       return NextResponse.json(
         { success: false, error: "Project not found or access denied" },
         { status: 404 }
       );
     }
-
-    // ── Collect the target batches that still owe money ───────────────────
-    // Only batches that already carry a recorded payment status participate, so
-    // this stays consistent with what the card shows as "due".
-    const availableArr: any[] = project.MaterialAvailable || [];
-    const targets = availableArr.filter(
-      (m: any) => idSet.has(String(m._id)) && m.paymentStatus != null
-    );
-
-    if (targets.length === 0) {
+    if (outcome.kind === "noTargets") {
       return NextResponse.json(
         { success: false, error: "No payable material batches found" },
         { status: 404 }
       );
     }
-
-    const totalDueBefore = targets.reduce(
-      (sum: number, m: any) =>
-        sum + Math.max(0, (Number(m.totalCost) || 0) - (Number(m.amountPaid) || 0)),
-      0
-    );
-
-    if (totalDueBefore <= 0.01) {
+    if (outcome.kind === "alreadyPaid") {
       return NextResponse.json(
         { success: false, error: "This material is already fully paid" },
         { status: 400 }
       );
     }
+    const { project, targets, appliedAmount, batchUpdates, ledgerLines } = outcome;
 
-    // Clamp so an over-payment never exceeds what's actually owed.
-    let remainingToApply = Math.min(payment, totalDueBefore);
-    const appliedAmount = remainingToApply;
-
-    // ── Distribute the payment across batches (fill each due in order) ────
-    const batchUpdates: {
-      id: string;
-      amountPaid: number;
-      paymentStatus: string;
-    }[] = [];
-    // One partnership ledger line per batch, so deleting a batch voids only its share
-    const ledgerLines: LedgerPaymentLine[] = [];
-    for (const m of targets) {
-      if (remainingToApply <= 0.01) break;
-      const cost = Number(m.totalCost) || 0;
-      const paid = Number(m.amountPaid) || 0;
-      const due = Math.max(0, cost - paid);
-      if (due <= 0) continue;
-
-      const applyHere = Math.min(due, remainingToApply);
-      const newPaid = paid + applyHere;
-      m.amountPaid = newPaid;
-      m.paymentStatus =
-        cost > 0 && newPaid >= cost - 0.01
-          ? "full"
-          : newPaid > 0
-            ? "partial"
-            : "unpaid";
-      batchUpdates.push({
-        id: String(m._id),
-        amountPaid: newPaid,
-        paymentStatus: m.paymentStatus,
-      });
-      ledgerLines.push({
-        category: "material",
-        amount: applyHere,
-        sourceIds: [m._id],
-        label: m.contractor_name ? `${m.name} — ${m.contractor_name}` : m.name,
-        description: `Payment for ${m.name}`,
-      });
-      remainingToApply -= applyHere;
-    }
-
-    // Update only the affected batches atomically instead of project.save() —
-    // a full save re-validates every embedded document in the project, so any
-    // legacy subdocument that predates a now-required field (e.g. old Labors
-    // without a description) would fail validation and block the payment.
+    // The ledger and everything below run once, after the payment was saved,
+    // so a retry above never records anything twice.
     let partnershipLedger: LedgerResult = { status: "skipped", count: 0 };
     if (batchUpdates.length > 0) {
-      const setOps: Record<string, any> = {};
-      const arrayFilters: Record<string, any>[] = [];
-      batchUpdates.forEach((u, i) => {
-        setOps[`MaterialAvailable.$[b${i}].amountPaid`] = u.amountPaid;
-        setOps[`MaterialAvailable.$[b${i}].paymentStatus`] = u.paymentStatus;
-        arrayFilters.push({ [`b${i}._id`]: new Types.ObjectId(u.id) });
-      });
-      await Projects.updateOne(
-        { _id: project._id },
-        { $set: setOps },
-        { arrayFilters }
-      );
-
       partnershipLedger = await recordAttributedPayments(
         attribution.value,
         ledgerLines,
@@ -224,8 +249,7 @@ export const POST = async (request: NextRequest) => {
           if (update.paymentStatus === 'full') {
             await autoResolveCommitment('material', update.id, 'paid_full');
           } else {
-            const due = Math.max(0, (Number(batch.totalCost) || 0) - update.amountPaid);
-            await refreshCommitmentAmountIfActive('material', update.id, due, Number(batch.totalCost) || 0);
+            await refreshCommitmentAmountIfActive('material', update.id, dueOf(batch), billOf(batch));
           }
         } catch (commitmentError) {
           console.error('⚠️ Payment commitment tracking failed (non-fatal):', commitmentError);
@@ -237,21 +261,14 @@ export const POST = async (request: NextRequest) => {
     const updated = (project.MaterialAvailable || []).filter((m: any) =>
       idSet.has(String(m._id))
     );
-    const totalCost = updated.reduce(
-      (s: number, m: any) => s + (Number(m.totalCost) || 0),
-      0
-    );
+    // totalCost here is what was billed (billOf), so it matches the due shown
+    const totalCost = updated.reduce((s: number, m: any) => s + billOf(m), 0);
     const totalPaid = updated.reduce(
       (s: number, m: any) => s + (Number(m.amountPaid) || 0),
       0
     );
     const amountRemaining = Math.max(0, totalCost - totalPaid);
-    const paymentStatus =
-      totalCost > 0 && totalPaid >= totalCost - 0.01
-        ? "full"
-        : totalPaid > 0
-          ? "partial"
-          : "unpaid";
+    const paymentStatus = paymentStatusFor(totalCost, totalPaid);
 
     // ── Invalidate caches so the next fetch reflects the new payment ──────
     try {
