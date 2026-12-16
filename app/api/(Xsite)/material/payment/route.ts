@@ -29,6 +29,9 @@ import {
   MONEY_SLACK,
   paymentStatusFor,
   retryOnConflict,
+  type PaymentStatus,
+  type StoredBatch,
+  type StoredProject,
   unchangedSince,
 } from "@/lib/services/materialStock";
 
@@ -110,31 +113,31 @@ export const POST = async (request: NextRequest) => {
       | { kind: "alreadyPaid" }
       | {
           kind: "saved";
-          project: any;
-          targets: any[];
+          project: StoredProject;
+          targets: StoredBatch[];
           appliedAmount: number;
-          batchUpdates: { id: string; amountPaid: number; paymentStatus: string }[];
+          batchUpdates: { id: string; amountPaid: number; paymentStatus: PaymentStatus }[];
           ledgerLines: LedgerPaymentLine[];
         };
     let outcome: Attempt;
     try {
       outcome = await retryOnConflict<Attempt>(async () => {
-        const project: any = await Projects.findOne({
+        const project = (await Projects.findOne({
           _id: new Types.ObjectId(projectId),
           clientId: new Types.ObjectId(clientId),
-        }).lean();
+        }).lean()) as StoredProject | null;
         if (!project) return { kind: "notFound" };
 
         // Only batches that already carry a recorded payment status participate, so
         // this stays consistent with what the card shows as "due".
         const targets = (project.MaterialAvailable || []).filter(
-          (m: any) => idSet.has(String(m._id)) && m.paymentStatus != null
+          (m) => idSet.has(String(m._id)) && m.paymentStatus != null
         );
         if (targets.length === 0) return { kind: "noTargets" };
 
         // Due = (billAmount ?? totalCost) − amountPaid: once some stock moved to
         // another site, the vendor is still owed the original bill.
-        const totalDueBefore = targets.reduce((sum: number, m: any) => sum + dueOf(m), 0);
+        const totalDueBefore = targets.reduce((sum: number, m) => sum + dueOf(m), 0);
         if (totalDueBefore <= MONEY_SLACK) return { kind: "alreadyPaid" };
 
         // Clamp so an over-payment never exceeds what's actually owed.
@@ -142,7 +145,7 @@ export const POST = async (request: NextRequest) => {
         const appliedAmount = remainingToApply;
 
         // Distribute the payment across batches (fill each due in order)
-        const batchUpdates: { id: string; amountPaid: number; paymentStatus: string }[] = [];
+        const batchUpdates: { id: string; amountPaid: number; paymentStatus: PaymentStatus }[] = [];
         // One partnership ledger line per batch, so deleting a batch voids only its share
         const ledgerLines: LedgerPaymentLine[] = [];
         const unchanged: Record<string, unknown>[] = [];
@@ -168,8 +171,8 @@ export const POST = async (request: NextRequest) => {
         // Update only the affected batches instead of project.save(): a full
         // save rewrites the whole document from what was read, and re-validates
         // every embedded document (legacy ones can fail and block the payment).
-        const setOps: Record<string, any> = {};
-        const arrayFilters: Record<string, any>[] = [];
+        const setOps: Record<string, unknown> = {};
+        const arrayFilters: Record<string, unknown>[] = [];
         batchUpdates.forEach((u, i) => {
           setOps[`MaterialAvailable.$[b${i}].amountPaid`] = u.amountPaid;
           setOps[`MaterialAvailable.$[b${i}].paymentStatus`] = u.paymentStatus;
@@ -183,7 +186,8 @@ export const POST = async (request: NextRequest) => {
         if (written.matchedCount === 0) return "conflict";
 
         for (const u of batchUpdates) {
-          const t = targets.find((m: any) => String(m._id) === u.id);
+          const t = targets.find((m) => String(m._id) === u.id);
+          if (!t) continue;
           t.amountPaid = u.amountPaid;
           t.paymentStatus = u.paymentStatus;
         }
@@ -264,7 +268,7 @@ export const POST = async (request: NextRequest) => {
       idSet.has(String(m._id))
     );
     // totalCost here is what was billed (billOf), so it matches the due shown
-    const totalCost = updated.reduce((s: number, m: any) => s + billOf(m), 0);
+    const totalCost = updated.reduce((s: number, m) => s + billOf(m), 0);
     const totalPaid = updated.reduce(
       (s: number, m: any) => s + (Number(m.amountPaid) || 0),
       0

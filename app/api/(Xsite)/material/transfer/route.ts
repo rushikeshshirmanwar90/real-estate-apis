@@ -2,7 +2,7 @@ import { projectAccessError, scopeAccessError } from "@/lib/auth/session";
 import connect from "@/lib/db";
 import { Projects } from "@/lib/models/Project";
 import { NextRequest, NextResponse } from "next/server";
-import { Types } from "mongoose";
+import { mongo, Types } from "mongoose";
 import { checkValidClient, authStatus, type Session } from "@/lib/auth";
 import { withOptionalTransaction } from "@/lib/utils/transaction-helper";
 import { invalidateCachePattern, safeRedisDelCache } from "@/lib/utils/redis-helpers";
@@ -14,21 +14,10 @@ import {
   isUsedUp,
   isWriteConflict,
   retryOnConflict,
+  type StoredProject,
   unchangedSince,
   vendorKey,
 } from "@/lib/services/materialStock";
-
-type Specs = Record<string, unknown>;
-
-type MaterialSubdoc = {
-  _id?: Types.ObjectId | string;
-  name: string;
-  unit: string;
-  specs?: Specs;
-  qnt: number;
-  perUnitCost: number;
-  totalCost: number;
-};
 
 type TransferAttempt =
   | { kind: "answer"; response: NextResponse }
@@ -130,15 +119,16 @@ export const POST = async (req: NextRequest | Request) => {
         const [fromProject, toProject] = (await Promise.all([
           Projects.findOne({ _id: new Types.ObjectId(fromProjectId), clientId: new Types.ObjectId(clientId) }).lean(),
           Projects.findOne({ _id: new Types.ObjectId(toProjectId), clientId: new Types.ObjectId(clientId) }).lean(),
-        ])) as any[];
+        ])) as (StoredProject | null)[];
 
         if (!fromProject) return refuse("Source project not found", 404);
         if (!toProject) return refuse("Target project not found", 404);
 
         // Find the material variant in the source project
-        const sourceIndex = (fromProject.MaterialAvailable || []).findIndex((m: any) => String(m._id) === String(variantId));
+        const sourceList = fromProject.MaterialAvailable || [];
+        const sourceIndex = sourceList.findIndex((m) => String(m._id) === String(variantId));
         if (sourceIndex < 0) return refuse("Material variant not found in source project", 404);
-        const source = fromProject.MaterialAvailable[sourceIndex];
+        const source = sourceList[sourceIndex];
 
         // Check if enough quantity is available
         if (!(Number(source.qnt) >= qty)) {
@@ -177,7 +167,8 @@ export const POST = async (req: NextRequest | Request) => {
           if (removeBatch) {
             await Projects.collection.updateOne(
               { _id: fromProject._id },
-              { $push: { MaterialAvailable: { $each: [source], $position: sourceIndex } } as any, $inc: { spent: transferCost } }
+              // Back in its old place, exactly as it was read
+              { $push: { MaterialAvailable: { $each: [source], $position: sourceIndex } }, $inc: { spent: transferCost } } as unknown as mongo.UpdateFilter<mongo.Document>
             );
           } else {
             await Projects.collection.updateOne(
@@ -204,7 +195,7 @@ export const POST = async (req: NextRequest | Request) => {
         // Merges only with stock that also arrived by transfer, from the same
         // vendor at the same price, that still has stock (rules C and 4)
         const sameMovedInStock = (toProject.MaterialAvailable || []).find(
-          (m: any) =>
+          (m) =>
             isMovedIn(m) &&
             !isUsedUp(m) &&
             m.name === materialName &&

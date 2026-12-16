@@ -39,6 +39,8 @@ import {
   movedMessage,
   paymentStatusFor,
   retryOnConflict,
+  type StoredBatch,
+  type StoredProject,
   unchangedSince,
   vendorKey,
   wasUsedOrMoved,
@@ -665,13 +667,13 @@ export const POST = async (req: NextRequest) => {
       // overwritten (rule G).
       type MergeAttempt =
         | { kind: "create" }
-        | { kind: "merged"; existing: any; newQnt: number; newTotalCost: number };
+        | { kind: "merged"; existing: StoredBatch; newQnt: number; newTotalCost: number };
       let mergeOutcome: MergeAttempt;
       try {
         mergeOutcome = await retryOnConflict<MergeAttempt>(async () => {
           if (!mergeIfExists) return { kind: "create" };
-          const fresh: any = await Projects.findById(projectId).select("MaterialAvailable").lean();
-          const existing = ((fresh?.MaterialAvailable || []) as any[]).find(
+          const fresh = (await Projects.findById(projectId).select("MaterialAvailable").lean()) as StoredProject | null;
+          const existing = (fresh?.MaterialAvailable || []).find(
             (m) =>
               m.name === materialName &&
               m.unit === unit &&
@@ -689,7 +691,7 @@ export const POST = async (req: NextRequest) => {
             "MaterialAvailable.$[b].qnt": newQnt,
             "MaterialAvailable.$[b].totalCost": newTotalCost,
           };
-          const merged: any = { ...existing, qnt: newQnt, totalCost: newTotalCost };
+          const merged: StoredBatch = { ...existing, qnt: newQnt, totalCost: newTotalCost };
 
           // Accumulate the vendor payment across the merged batches and re-derive the
           // overall status against the new combined total cost, so a fully-paid batch
@@ -713,11 +715,11 @@ export const POST = async (req: NextRequest) => {
           // Bill photos accumulate instead of replacing — each merged batch had its
           // own vendor bill, and all of them stay auditable on the stock entry.
           if (billImages.length > 0) {
-            merged.billImages = mergeBillImages(existing.billImages, billImages);
+            merged.billImages = mergeBillImages(existing.billImages as BillImage[] | undefined, billImages);
             set["MaterialAvailable.$[b].billImages"] = merged.billImages;
           }
           if (materialImages.length > 0) {
-            merged.materialImages = mergeMaterialImages(existing.materialImages, materialImages);
+            merged.materialImages = mergeMaterialImages(existing.materialImages as unknown[] | undefined, materialImages);
             set["MaterialAvailable.$[b].materialImages"] = merged.materialImages;
           }
 
@@ -1170,13 +1172,13 @@ export const PATCH = async (req: NextRequest) => {
     }
 
     // Read, check, and write only if the batch still has the values read (rule G)
-    let outcome: RouteAnswer | { kind: "saved"; material: any; projectInfo: any };
+    let outcome: RouteAnswer | { kind: "saved"; material: StoredBatch; projectInfo: StoredProject };
     try {
       outcome = await retryOnConflict(async () => {
-        const project: any = await Projects.findById(projectId).select("name clientId MaterialAvailable MaterialUsed").lean();
+        const project = (await Projects.findById(projectId).select("name clientId MaterialAvailable MaterialUsed").lean()) as StoredProject | null;
         if (!project) return answer({ success: false, message: "Project not found" }, 404);
 
-        const target = ((project.MaterialAvailable || []) as any[]).find((m) => String(m._id) === materialId);
+        const target = (project.MaterialAvailable || []).find((m) => String(m._id) === materialId);
         if (!target) return answer({ success: false, message: "Material not found" }, 404);
 
         // Rule B: stock moved to or from another site keeps its bill as it is
@@ -1190,7 +1192,7 @@ export const PATCH = async (req: NextRequest) => {
         if (hasBeenUsed) return answer({ success: false, message: "Cannot edit stock that has already been used" }, 409);
 
         // ── Apply changes ──
-        const edited: any = { ...target };
+        const edited: StoredBatch = { ...target };
         const set: Record<string, unknown> = {};
         const unset: Record<string, ""> = {};
         if (name !== undefined) set["MaterialAvailable.$[b].name"] = edited.name = name;
@@ -1322,13 +1324,13 @@ export const DELETE = async (req: NextRequest) => {
 
     // Read, check, and remove only this batch, only if it still has the values
     // read (rule G). Never rewrite the whole MaterialAvailable list.
-    let outcome: RouteAnswer | { kind: "deleted"; materialAvailable: any[] };
+    let outcome: RouteAnswer | { kind: "deleted"; materialAvailable: StoredBatch[] };
     try {
       outcome = await retryOnConflict(async () => {
-        const project: any = await Projects.findById(projectId).select("MaterialAvailable").lean();
+        const project = (await Projects.findById(projectId).select("MaterialAvailable").lean()) as StoredProject | null;
         if (!project) return answer({ success: false, message: "Project not found" }, 404);
 
-        const target = ((project.MaterialAvailable || []) as any[]).find((m) => String(m._id) === materialId);
+        const target = (project.MaterialAvailable || []).find((m) => String(m._id) === materialId);
         if (!target) return answer({ success: false, message: "Material not found" }, 404);
 
         // Rule F: a due on stock that was partly used or moved can't be deleted away
@@ -1346,11 +1348,11 @@ export const DELETE = async (req: NextRequest) => {
         // Only what is left is taken off what the project spent (quantity × rate):
         // stock already used was really spent, and stock moved away was already moved
         const left = (Number(target.qnt) || 0) * (Number(target.perUnitCost) || 0);
-        const updated: any = await Projects.findOneAndUpdate(
+        const updated = (await Projects.findOneAndUpdate(
           { _id: project._id, MaterialAvailable: { $elemMatch: unchangedSince(target, BATCH_STATE_FIELDS) } },
           { $pull: { MaterialAvailable: { _id: target._id } }, $inc: { spent: -left } },
           { new: true, projection: { MaterialAvailable: 1 } }
-        ).lean();
+        ).lean()) as StoredProject | null;
         if (!updated) return "conflict";
         return { kind: "deleted", materialAvailable: updated.MaterialAvailable || [] };
       });

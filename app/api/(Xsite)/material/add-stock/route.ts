@@ -28,6 +28,8 @@ import {
     movedMessage,
     paymentStatusFor,
     retryOnConflict,
+    type StoredBatch,
+    type StoredProject,
     unchangedSince,
 } from "@/lib/services/materialStock";
 
@@ -211,10 +213,10 @@ export async function POST(request: NextRequest) {
             | { kind: 'answer'; response: NextResponse }
             | {
                 kind: 'saved';
-                project: any;
-                material: any;
+                project: StoredProject;
+                material: StoredBatch;
                 attribution: Exclude<Awaited<ReturnType<typeof resolvePaymentAttribution>>, { ok: false }>;
-                updatedMaterial: any;
+                updatedMaterial: StoredBatch;
                 addedCost: number;
                 oldQuantity: number;
                 action: 'merged' | 'created';
@@ -232,17 +234,17 @@ export async function POST(request: NextRequest) {
         try {
             outcome = await retryOnConflict<AddAttempt>(async () => {
                 // Find the project containing this material
-                const project: any = await Projects.findOne({
+                const project = (await Projects.findOne({
                     'MaterialAvailable._id': new Types.ObjectId(materialId),
                     clientId: new Types.ObjectId(clientId)
-                }).lean();
+                }).lean()) as StoredProject | null;
 
                 if (!project) {
                     return refuse('Material not found or you do not have permission to modify it', 404);
                 }
 
-                const material: any = (project.MaterialAvailable || []).find(
-                    (m: any) => String(m._id) === materialId
+                const material = (project.MaterialAvailable || []).find(
+                    (m) => String(m._id) === materialId
                 );
                 if (!material) {
                     return refuse('Material not found in project', 404);
@@ -295,7 +297,7 @@ export async function POST(request: NextRequest) {
                     const effectiveCost = hasNewCost ? perUnitCost : oldPerUnitCost;
                     const newTotalCost = quantity * effectiveCost;
 
-                    const newMaterial: any = {
+                    const newMaterial: StoredBatch = {
                         _id: new Types.ObjectId(),
                         name: material.name,
                         unit: material.unit,
@@ -348,8 +350,8 @@ export async function POST(request: NextRequest) {
                 const addedCost = quantity * currentPerUnitCost;
                 const newTotalCost = oldTotalCost + addedCost;
 
-                const updatedMaterial: any = { ...material, qnt: newQuantity, totalCost: newTotalCost };
-                const setUpdate: Record<string, any> = {
+                const updatedMaterial: StoredBatch = { ...material, qnt: newQuantity, totalCost: newTotalCost };
+                const setUpdate: Record<string, unknown> = {
                     'MaterialAvailable.$[b].qnt': newQuantity,
                     'MaterialAvailable.$[b].totalCost': newTotalCost,
                 };
@@ -386,7 +388,7 @@ export async function POST(request: NextRequest) {
 
                 // Bill photos accumulate instead of replacing — each merged batch had its
                 // own vendor bill, and all of them stay auditable on the stock entry.
-                const mergedBillImages = mergeBillImages(material.billImages, billImages);
+                const mergedBillImages = mergeBillImages(material.billImages as BillImage[] | undefined, billImages);
                 if (mergedBillImages.length > 0) {
                     setUpdate['MaterialAvailable.$[b].billImages'] = updatedMaterial.billImages = mergedBillImages;
                 }

@@ -25,6 +25,24 @@ export interface StockBatch {
   billAmount?: number | null;
 }
 
+/** A batch as it is stored, with whatever other fields it carries */
+export interface StoredBatch extends StockBatch {
+  _id: Types.ObjectId;
+  name: string;
+  [field: string]: unknown;
+}
+
+/** The parts of a project the stock routes read */
+export interface StoredProject {
+  _id: Types.ObjectId;
+  name: string;
+  clientId: Types.ObjectId;
+  spent?: number;
+  MaterialAvailable?: StoredBatch[];
+  MaterialUsed?: StoredBatch[];
+  [field: string]: unknown;
+}
+
 /** What the vendor billed for this batch: the original bill once some stock moved out */
 export const billOf = (m: StockBatch): number =>
   m.billAmount !== undefined && m.billAmount !== null ? Number(m.billAmount) || 0 : Number(m.totalCost) || 0;
