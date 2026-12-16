@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- a plain Node script, run with node */
 /**
  * Marks the site batches of shop orders received before the orderId marker
  * existed (payments-plane.md, Step 3A R3 point 2).
