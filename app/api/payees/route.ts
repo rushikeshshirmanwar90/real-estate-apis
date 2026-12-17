@@ -27,7 +27,7 @@ export const GET = async (req: NextRequest) => {
       return errorResponse("You are not allowed to see this site's payments.", 403);
     }
     const data = await listPayees(access, clientId, {
-      type, projectId, q: searchParams.get("q") ?? undefined, page: searchParams.get("page"), limit: searchParams.get("limit"),
+      type, projectId, q: searchParams.get("q") ?? undefined, sort: searchParams.get("sort") === "due" ? "due" : "name", page: searchParams.get("page"), limit: searchParams.get("limit"),
     });
     return successResponse(data, "Payees retrieved successfully");
   } catch (error) {

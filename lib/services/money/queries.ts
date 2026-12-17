@@ -5,6 +5,7 @@ import mongoose, { Types } from "mongoose";
 import { Projects } from "@/lib/models/Project";
 import * as staffModels from "@/lib/models/users/Staff";
 import { Bill, type IBill } from "@/lib/models/Xsite/Bill";
+import { PartnershipTransaction } from "@/lib/models/Xsite/PartnershipTransaction";
 import { PaymentCommitment } from "@/lib/models/Xsite/PaymentCommitment";
 import { Payee, nameKeyOf, type IPayee } from "@/lib/models/Xsite/Payee";
 import { PayeePayment, PAYMENT_METHODS, type IPayeePayment, type PaymentMethod } from "@/lib/models/Xsite/PayeePayment";
@@ -201,6 +202,8 @@ export interface PaymentView {
   proof?: string;
   recordedBy: { id: string; name?: string };
   paidBy?: unknown;
+  /** "Pool" or the partner's name, on a partnership site */
+  paidByName?: string;
   allocations: Array<{ billId: string; projectId: string; amount: number; billNo?: string; kind?: string; billDate?: Date }>;
   /** paise kept ahead for the next bill */
   advance: number;
@@ -231,6 +234,11 @@ async function viewPayments(access: MoneyAccess, rows: Array<Doc<IPayeePayment>>
   const bills = (await Bill.find({ _id: { $in: billIds } }).select("billNo kind billDate").lean()) as unknown as Array<Doc<IBill>>;
   const billById = new Map(bills.map((b) => [String(b._id), b]));
   const names = await namesOf(rows.map((r) => r.recordedBy));
+  const lines = (await PartnershipTransaction.find({ status: "active", "source.ids": { $in: rows.map((r) => String(r._id)) } })
+    .select("paidFrom partnerName source.ids")
+    .lean()) as unknown as Array<{ paidFrom?: string; partnerName?: string; source: { ids: string[] } }>;
+  const paidByName = new Map<string, string>();
+  for (const l of lines) for (const i of l.source.ids) paidByName.set(i, l.paidFrom === "pool" ? "Pool" : l.partnerName ?? "Partner");
   return rows.map((r) => {
     const payee = payeeById.get(String(r.payeeId));
     const part = payee && partFor(access, payee);
@@ -256,6 +264,7 @@ async function viewPayments(access: MoneyAccess, rows: Array<Doc<IPayeePayment>>
       proof: r.proof,
       recordedBy: { id: String(r.recordedBy), name: names.get(String(r.recordedBy)) },
       paidBy: r.paidBy,
+      paidByName: paidByName.get(String(r._id)),
       allocations,
       advance: advanceVisible ? r.amount - allocated : 0,
       advanceProjectId: r.advanceProjectId ? String(r.advanceProjectId) : undefined,
@@ -305,6 +314,14 @@ export async function listPayments(
   return { ...asPage(await viewPayments(access, rows), total, p), sum };
 }
 
+/** One payment, if the caller may see (some of) it */
+export async function paymentById(access: MoneyAccess, payment: Doc<IPayeePayment>): Promise<PaymentView | null> {
+  const payee = (await Payee.findById(payment.payeeId).select("type staffId").lean()) as unknown as Doc<IPayee> | null;
+  const part = payee && partFor(access, payee);
+  if (!part || visibleAmount(part, payment) <= 0) return null;
+  return (await viewPayments(access, [payment]))[0];
+}
+
 // ─── Payees ─────────────────────────────────────────────────────────────────
 
 export interface PayeeView {
@@ -324,11 +341,20 @@ export const payeeView = (p: Doc<IPayee>): PayeeView => ({
   mergedInto: p.mergedInto ? String(p.mergedInto) : undefined,
 });
 
+export interface PayeeRow extends PayeeView {
+  balance: MoneyTotals;
+  /** paise due on bills whose pay-by date has passed */
+  overdue: number;
+  /** The earliest pay-by date among open bills (any date, past or future) */
+  nextDue?: Date;
+}
+
 export async function listPayees(
   access: MoneyAccess,
   clientId: unknown,
-  input: PageInput & { type?: "vendor" | "contractor"; q?: string; projectId?: string }
-): Promise<Page<PayeeView & { balance: MoneyTotals }>> {
+  input: PageInput & { type?: "vendor" | "contractor"; q?: string; projectId?: string; sort?: "name" | "due" },
+  now = new Date()
+): Promise<Page<PayeeRow>> {
   await connect();
   const filter: Record<string, unknown> = payeeFilterOf(access, clientId, input.type);
   if (input.q?.trim()) filter.name = { $regex: escapeRegExp(input.q.trim()), $options: "i" };
@@ -348,12 +374,42 @@ export async function listPayees(
   }
 
   const p = pageOf(input);
-  const [rows, total] = await Promise.all([
-    Payee.find(filter).sort({ nameKey: 1, _id: 1 }).skip(p.skip).limit(p.limit).lean() as unknown as Promise<Array<Doc<IPayee>>>,
-    Payee.countDocuments(filter),
-  ]);
+  let rows: Array<Doc<IPayee>>;
+  const total = await Payee.countDocuments(filter);
+  if (input.sort === "due") {
+    // Biggest due first: the order depends on the balances, so work them out for every match first
+    const all = (await Payee.find(filter).sort({ nameKey: 1, _id: 1 }).lean()) as unknown as Array<Doc<IPayee>>;
+    const { byPayee } = await visibleBalances(access, clientId, { projectId: input.projectId, payeeIds: all.map((r) => r._id) });
+    const dueOf = (r: Doc<IPayee>) => byPayee.get(String(r._id))?.due ?? 0;
+    rows = all.sort((a, b) => dueOf(b) - dueOf(a)).slice(p.skip, p.skip + p.limit);
+  } else {
+    rows = (await Payee.find(filter).sort({ nameKey: 1, _id: 1 }).skip(p.skip).limit(p.limit).lean()) as unknown as Array<Doc<IPayee>>;
+  }
   const { byPayee } = await visibleBalances(access, clientId, { projectId: input.projectId, payeeIds: rows.map((r) => r._id) });
-  const items = rows.map((r) => ({ ...payeeView(r), balance: byPayee.get(String(r._id)) ?? emptyTotals() }));
+
+  // Pay-by dates of the open bills on this page, within what the caller may see
+  const open = (await Bill.find({
+    clientId: oid(clientId), status: "open", payeeId: { $in: rows.map((r) => r._id) },
+    ...(input.projectId ? { projectId: oid(input.projectId) } : {}), ...billScope(slices),
+  }).lean()) as unknown as Array<Doc<IBill>>;
+  const dates = await dueDates(open);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const overdue = new Map<string, number>();
+  const nextDue = new Map<string, Date>();
+  for (const b of open) {
+    const date = dates.get(String(b._id));
+    if (!date) continue;
+    const key = String(b.payeeId);
+    if (+date < today) overdue.set(key, (overdue.get(key) ?? 0) + (b.total - b.discount - b.held - b.paid));
+    const old = nextDue.get(key);
+    if (!old || date < old) nextDue.set(key, date);
+  }
+  const items = rows.map((r) => ({
+    ...payeeView(r),
+    balance: byPayee.get(String(r._id)) ?? emptyTotals(),
+    overdue: overdue.get(String(r._id)) ?? 0,
+    nextDue: nextDue.get(String(r._id)),
+  }));
   return asPage(items, total, p);
 }
 

@@ -12,6 +12,7 @@ import mongoose, { Types } from "mongoose";
 import { GET as overviewGET } from "./overview/route";
 import { GET as paymentsGET, POST as paymentsPOST } from "./route";
 import { POST as reversePOST } from "./[id]/reverse/route";
+import { GET as paymentGET } from "./[id]/route";
 import { GET as otherCostsGET } from "./other-costs/route";
 import { GET as payeesGET } from "../payees/route";
 import { GET as payeeGET, PATCH as payeePATCH } from "../payees/[id]/route";
@@ -286,6 +287,25 @@ describe("POST /api/payments", () => {
   });
 });
 
+describe("GET /api/payments/[id]", () => {
+  it("gives one payment with its bills and who recorded it", async () => {
+    const { status, body } = await call(paymentGET, "GET", "/x", undefined, ctx(firstPayment._id));
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({ amount: 1_000_000, method: "upi", payee: { name: "Shree Traders" }, paidByName: "Pool", reversed: false });
+    expect(body.data.allocations).toEqual([expect.objectContaining({ billId: String(shreeA._id), amount: 1_000_000, kind: "material" })]);
+  });
+  it("a partner can't open a payment of another site, and staff nothing", async () => {
+    const onB = (await recordPayment({ clientId: COMPANY, payeeId: shree._id, amount: 100_000, method: "cash", allocations: [{ billId: shreeB._id }], actor: admin })).payment;
+    as(staffSession(SUNIL));
+    expect((await call(paymentGET, "GET", "/x", undefined, ctx(onB._id))).status).toBe(404);
+    expect((await call(paymentGET, "GET", "/x", undefined, ctx(firstPayment._id))).status).toBe(200);
+    as(staffSession(MEENA));
+    expect((await call(paymentGET, "GET", "/x", undefined, ctx(firstPayment._id))).status).toBe(403);
+    as(shopSession);
+    expect((await call(paymentGET, "GET", "/x", undefined, ctx(firstPayment._id))).status).toBe(403);
+  });
+});
+
 describe("POST /api/payments/[id]/reverse", () => {
   it("the owner reverses a payment, with a reason, once", async () => {
     const reverse = () => call(reversePOST, "POST", "/x", { clientId: COMPANY, reason: "Paid twice" }, ctx(firstPayment._id));
@@ -313,6 +333,13 @@ describe("GET /api/payees and /api/payees/[id]", () => {
     expect(named.items.map((p: any) => p.name)).toEqual(["Patil Cement"]);
     const paged = (await call(payeesGET, "GET", `/api/payees${q("&limit=2")}`)).body.data;
     expect(paged).toMatchObject({ total: 3, hasMore: true });
+    // pay-by dates: Shree's Site A bill is overdue
+    expect(shreeRow).toMatchObject({ overdue: 9_000_000 });
+    expect(new Date(shreeRow.nextDue).getUTCFullYear()).toBe(2020);
+    expect(all.items.find((p: any) => p.name === "Patil Cement")).toMatchObject({ overdue: 0 });
+    // biggest due first
+    const byDue = (await call(payeesGET, "GET", `/api/payees${q("&sort=due")}`)).body.data;
+    expect(byDue.items.map((p: any) => p.name)).toEqual(["Shree Traders", "Ramesh K", "Patil Cement"]);
   });
 
   it("does not list a payee that was merged away", async () => {
