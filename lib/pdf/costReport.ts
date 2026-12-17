@@ -22,6 +22,18 @@ interface MaterialRow {
   perUnitCost: number;
   totalCost: number;
   vendors: string[];
+  /** What was paid to the vendors and what is still due; null from an old app */
+  paid: number | null;
+  due: number | null;
+}
+
+/** Material used for one work (Step 20); "Not selected" when no work was chosen */
+interface WorkUsageRow {
+  work: string;
+  material: string;
+  unit: string;
+  qty: number;
+  cost: number;
 }
 
 interface EquipmentRow {
@@ -57,11 +69,24 @@ interface ContractorPayment {
   notes: string;
 }
 
+interface ContractorWork {
+  name: string;
+  unit: string;
+  planned: number;
+  done: number;
+  rate: number;
+  amount: number;
+}
+
 interface ContractorRow {
   name: string;
   contractType: string;
   totalAmount: number;
   totalPaid: number;
+  /** Approved work bills and what is due on them (Step 20); null from an old app, which shows the contract */
+  cost: number | null;
+  due: number | null;
+  works: ContractorWork[];
   payments: ContractorPayment[];
 }
 
@@ -72,7 +97,7 @@ interface ReportBase {
 }
 
 export type CostReport =
-  | (ReportBase & { type: "material"; rows: MaterialRow[] })
+  | (ReportBase & { type: "material"; rows: MaterialRow[]; workUsage: WorkUsageRow[] })
   | (ReportBase & { type: "equipment"; rows: EquipmentRow[] })
   | (ReportBase & { type: "other"; rows: OtherCostRow[] })
   | (ReportBase & { type: "contractor"; rows: ContractorRow[] });
@@ -88,6 +113,10 @@ const amount = (value: unknown): number => {
   const n = typeof value === "number" ? value : Number(value);
   return Number.isFinite(n) ? n : 0;
 };
+
+/** A number the app may leave out (an old app does): null then, never a made-up 0 */
+const optionalAmount = (value: unknown): number | null =>
+  value === undefined || value === null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
 
 const record = (value: unknown): Loose =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Loose) : {};
@@ -110,7 +139,14 @@ const parseMaterial = (raw: unknown): MaterialRow => {
     perUnitCost: amount(r.perUnitCost),
     totalCost: amount(r.totalCost),
     vendors: list(r.vendors, 30).map((v) => text(v, 120)).filter(Boolean),
+    paid: optionalAmount(r.paid),
+    due: optionalAmount(r.due),
   };
+};
+
+const parseWorkUsage = (raw: unknown): WorkUsageRow => {
+  const r = record(raw);
+  return { work: text(r.work, 120) || "Not selected", material: text(r.material, 120), unit: text(r.unit, 40), qty: amount(r.qty), cost: amount(r.cost) };
 };
 
 const parseEquipment = (raw: unknown): EquipmentRow => {
@@ -153,6 +189,12 @@ const parseContractor = (raw: unknown): ContractorRow => {
     contractType: text(r.contractType, 120),
     totalAmount: amount(r.totalAmount),
     totalPaid: amount(r.totalPaid),
+    cost: optionalAmount(r.cost),
+    due: optionalAmount(r.due),
+    works: list(r.works, 200).map((w) => {
+      const work = record(w);
+      return { name: text(work.name, 120), unit: text(work.unit, 20), planned: amount(work.planned), done: amount(work.done), rate: amount(work.rate), amount: amount(work.amount) };
+    }),
     payments: list(r.payments, MAX_REPORT_ROWS).map((p) => {
       const payment = record(p);
       return {
@@ -186,7 +228,7 @@ export function parseCostReport(body: unknown): CostReport {
   };
   switch (type) {
     case "material":
-      return { ...base, type, rows: b.rows.map(parseMaterial) };
+      return { ...base, type, rows: b.rows.map(parseMaterial), workUsage: list(b.workUsage, MAX_REPORT_ROWS).map(parseWorkUsage) };
     case "equipment":
       return { ...base, type, rows: b.rows.map(parseEquipment) };
     case "other":
@@ -380,7 +422,20 @@ function page(report: CostReport, companyName: string, body: string): string {
 
 // ─── Reports ────────────────────────────────────────────────────────────────
 
-function materialBody(rows: MaterialRow[]): string {
+function usageByWork(rows: WorkUsageRow[]): string {
+  if (rows.length === 0) return "";
+  const total = rows.reduce((sum, r) => sum + r.cost, 0);
+  const trs = rows
+    .map((r) => `<tr><td>${r.work === "Not selected" ? `<span class="sub">Not selected</span>` : `<span class="name">${esc(r.work)}</span>`}</td>
+      <td>${esc(r.material)}</td><td class="r num">${qty(r.qty)}${r.unit ? `<span class="unit">${esc(r.unit)}</span>` : ""}</td><td class="r num amount">${inr(r.cost)}</td></tr>`)
+    .join("");
+  return `<div class="section" style="margin-top:18pt"><h2>Used for each work</h2><span>Material used, by the work it was for</span></div>
+    <table><thead><tr><th>Work</th><th>Material</th><th class="r">Quantity</th><th class="r">Cost</th></tr></thead>
+    <tbody>${trs}<tr class="total"><td>Total</td><td></td><td></td><td class="r num">${inr(total)}</td></tr></tbody></table>`;
+}
+
+function materialBody(rows: MaterialRow[], workUsage: WorkUsageRow[]): string {
+  const withPay = rows.some((m) => m.paid !== null);
   const specsOf = (m: MaterialRow) => m.specs.map(([k, v]) => `${k}: ${v}`).join(" · ");
   const sorted = [...rows].sort((a, b) => a.name.localeCompare(b.name) || specsOf(a).localeCompare(specsOf(b)));
   const total = sorted.reduce((sum, m) => sum + m.totalCost, 0);
@@ -395,21 +450,25 @@ function materialBody(rows: MaterialRow[]): string {
         ${m.vendors.length ? `<div class="sub">From ${esc(m.vendors.join(", "))}</div>` : ""}</td>
       <td class="r num">${qty(m.totalImported)}${unit(m)}<div class="sub">@ ${inr(m.perUnitCost)}</div></td>
       <td class="r num amount">${inr(m.totalCost)}</td>
+      ${withPay ? `<td class="r num paid">${m.paid === null ? "—" : inr(m.paid)}</td><td class="r num">${m.due === null ? "—" : inr(m.due)}</td>` : ""}
       <td class="r num used">${qty(m.totalUsed)}</td>
       <td class="r num" style="width:74pt">${qty(m.currentlyAvailable)}${unit(m)}${rowBar(pct(m.currentlyAvailable, m.totalImported))}</td>
     </tr>`)
     .join("");
 
+  const paidTotal = sorted.reduce((sum, m) => sum + (m.paid ?? 0), 0);
+  const dueTotal = sorted.reduce((sum, m) => sum + (m.due ?? 0), 0);
   return figures([
     { label: "Purchase value", value: inrWhole(total) },
+    ...(withPay ? [{ label: "Paid", value: inrWhole(paidTotal) }, { label: "Due", value: inrWhole(dueTotal) }] : []),
     { label: "Materials", value: String(sorted.length), note: "grouped by name, unit and specs" },
     { label: "Still in stock", value: `${inStock} of ${sorted.length}`, note: `${sorted.length - inStock} fully used` },
   ]) + `<div class="section"><h2>Stock</h2><span>Bar shows how much of each purchase is left</span></div>
     <table>
-      <thead><tr><th>#</th><th>Material</th><th class="r">Bought</th><th class="r">Cost</th><th class="r">Used</th><th class="r">Left</th></tr></thead>
+      <thead><tr><th>#</th><th>Material</th><th class="r">Bought</th><th class="r">Cost</th>${withPay ? '<th class="r">Paid</th><th class="r">Due</th>' : ""}<th class="r">Used</th><th class="r">Left</th></tr></thead>
       <tbody>${trs}
-        <tr class="total"><td></td><td>Total</td><td></td><td class="r num">${inr(total)}</td><td></td><td></td></tr>
-      </tbody></table>`;
+        <tr class="total"><td></td><td>Total</td><td></td><td class="r num">${inr(total)}</td>${withPay ? `<td class="r num">${inr(paidTotal)}</td><td class="r num">${inr(dueTotal)}</td>` : ""}<td></td><td></td></tr>
+      </tbody></table>${usageByWork(workUsage)}`;
 }
 
 // The app writes this note on every entry; it says nothing a reader needs.
@@ -442,6 +501,8 @@ function equipmentBody(rows: EquipmentRow[]): string {
 
   return figures([
     { label: "Total cost", value: inrWhole(total) },
+    { label: "Paid", value: inrWhole(total), note: "paid on the day entered" },
+    { label: "Due", value: inrWhole(0) },
     { label: "Entries", value: String(rows.length), note: `${qty(units)} units in all` },
     { label: "Rentals", value: `${rentals} of ${rows.length}`, note: `${rows.length - rentals} bought or leased` },
   ]) + `<div class="section"><h2>Equipment</h2><span>Bar shows each entry's share of the total</span></div>
@@ -471,6 +532,8 @@ function otherCostBody(rows: OtherCostRow[]): string {
 
   return figures([
     { label: "Total spent", value: inrWhole(total) },
+    { label: "Paid", value: inrWhole(total), note: "paid on the day entered" },
+    { label: "Due", value: inrWhole(0) },
     { label: "Expenses", value: String(rows.length) },
     largest
       ? { label: "Largest", value: inrWhole(largest.amount), note: largest.title }
@@ -487,15 +550,34 @@ const PAYMENT_LABELS: Record<string, string> = {
   daily: "Daily", weekly: "Weekly", monthly: "Monthly", advance: "Advance", final: "Final",
 };
 
+// The works of a contract: planned and done quantity, rate and amount (Step 20)
+function worksTable(c: ContractorRow): string {
+  if (c.works.length === 0) return "";
+  return `<div class="section"><h2>Works and rates</h2><span>Amount is the contract value of each work</span></div>
+    <table><thead><tr><th>Work</th><th class="r">Planned</th><th class="r">Done</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>
+    ${c.works.map((w) => {
+      const fixed = w.unit === "fixed";
+      return `<tr><td class="name">${esc(w.name)}</td>
+        <td class="r num">${fixed ? "—" : `${qty(w.planned)}<span class="unit">${esc(w.unit)}</span>`}</td>
+        <td class="r num">${fixed ? "—" : `${qty(w.done)}<span class="unit">${esc(w.unit)}</span>`}</td>
+        <td class="r num">${fixed ? "Fixed" : `${inr(w.rate)}`}</td>
+        <td class="r num amount">${inr(w.amount)}</td></tr>`;
+    }).join("")}</tbody></table>`;
+}
+
 function contractorBody(rows: ContractorRow[]): string {
-  const contractTotal = rows.reduce((sum, c) => sum + c.totalAmount, 0);
+  // A contract with works counts what was approved (Step 20); an old one still counts the contract
+  const costOf = (c: ContractorRow) => c.cost ?? c.totalAmount;
+  const dueOf = (c: ContractorRow) => c.due ?? costOf(c) - c.totalPaid;
+  const contractTotal = rows.reduce((sum, c) => sum + costOf(c), 0);
   const paidTotal = rows.reduce((sum, c) => sum + c.totalPaid, 0);
-  const remainingTotal = contractTotal - paidTotal;
+  const remainingTotal = rows.reduce((sum, c) => sum + dueOf(c), 0);
+  const approvedMode = rows.some((c) => c.cost !== null);
 
   const cards = rows
     .map((c) => {
-      const remaining = c.totalAmount - c.totalPaid;
-      const paidPct = pct(c.totalPaid, c.totalAmount);
+      const remaining = dueOf(c);
+      const paidPct = pct(c.totalPaid, costOf(c));
       const payments = [...c.payments].sort((a, b) => new Date(a.paymentDate).getTime() - new Date(b.paymentDate).getTime());
       const table = payments.length
         ? `<table><thead><tr><th>Date</th><th>Type</th><th>Note</th><th class="r">Amount</th></tr></thead><tbody>
@@ -513,20 +595,21 @@ function contractorBody(rows: ContractorRow[]): string {
         </div>
         <div class="contract-progress">${rowBar(paidPct)}<span>${Math.round(paidPct)}% paid</span></div>
         <div class="contract-figures">
-          <div><div class="label">Contract</div><div class="value num">${inr(c.totalAmount)}</div></div>
+          <div><div class="label">${c.cost !== null ? "Cost (approved)" : "Contract"}</div><div class="value num">${inr(costOf(c))}</div></div>
           <div><div class="label">Paid</div><div class="value num paid">${inr(c.totalPaid)}</div></div>
           <div><div class="label">${remaining < 0 ? "Paid over contract" : "Remaining"}</div>
-            <div class="value num${remaining < 0 ? " over" : remaining === 0 ? " paid" : ""}">${remaining === 0 && c.totalAmount > 0 ? "Paid in full" : inr(Math.abs(remaining))}</div></div>
+            <div class="value num${remaining < 0 ? " over" : remaining === 0 ? " paid" : ""}">${remaining === 0 && costOf(c) > 0 ? "Paid in full" : inr(Math.abs(remaining))}</div></div>
         </div>
+        ${worksTable(c)}
         ${table}
       </div>`;
     })
     .join("");
 
   return figures([
-    { label: "Contract total", value: inrWhole(contractTotal), note: `${rows.length} contract${rows.length === 1 ? "" : "s"}` },
+    { label: approvedMode ? "Cost (approved work)" : "Contract total", value: inrWhole(contractTotal), note: `${rows.length} contract${rows.length === 1 ? "" : "s"}` },
     { label: "Paid", value: inrWhole(paidTotal), note: `${Math.round(pct(paidTotal, contractTotal))}% of the total` },
-    { label: remainingTotal < 0 ? "Paid over" : "Remaining", value: inrWhole(Math.abs(remainingTotal)) },
+    { label: remainingTotal < 0 ? "Paid over" : approvedMode ? "Due" : "Remaining", value: inrWhole(Math.abs(remainingTotal)) },
   ]) + `<div class="section"><h2>Contracts</h2><span>Bar shows how much of each contract is paid</span></div>${cards}`;
 }
 
@@ -534,7 +617,7 @@ function contractorBody(rows: ContractorRow[]): string {
 export function costReportHtml(report: CostReport, companyName: string): string {
   const body =
     report.type === "material"
-      ? materialBody(report.rows)
+      ? materialBody(report.rows, report.workUsage)
       : report.type === "equipment"
         ? equipmentBody(report.rows)
         : report.type === "other"
