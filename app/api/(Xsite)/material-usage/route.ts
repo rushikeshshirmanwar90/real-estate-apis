@@ -12,6 +12,7 @@ import {
   safeRedisDelCache
 } from "@/lib/utils/redis-helpers";
 import { withoutUsedUp } from "@/lib/services/materialStock";
+import { resolveWork, type UsageWork } from "@/lib/services/usageWork";
 
 /** The batch's quantity as it is now, for the "not enough left" message */
 const readBatchQuantity = async (projectId: string, materialId: string): Promise<number> => {
@@ -35,6 +36,7 @@ type MaterialSubdoc = {
   totalCost: number;
   sectionId?: string;
   miniSectionId?: string;
+  work?: UsageWork;
 };
 
 // GET: Fetch MaterialUsed from Projects collection with filtering and pagination
@@ -306,6 +308,8 @@ export const POST = async (req: NextRequest) => {
     await connect();
     const body = await req.json();
     const { projectId, materialId, qnt, miniSectionId, sectionId } = body;
+    // Optional label, filled in by the server; an old app sends none (Step 19)
+    let chosen: { work?: UsageWork; dropped?: boolean } = {};
 
     console.log('\n========================================');
     console.log('📝 SINGLE MATERIAL USAGE API - REQUEST RECEIVED');
@@ -439,6 +443,8 @@ export const POST = async (req: NextRequest) => {
       );
     }
 
+    if (body.work && typeof projectId === "string") chosen = await resolveWork(projectId, body.work);
+
     // Prepare used material clone with validated costs
     const usedClone: MaterialSubdoc = {
       name: available.name,
@@ -452,6 +458,7 @@ export const POST = async (req: NextRequest) => {
         miniSectionId ||
         (available as unknown as { miniSectionId?: string }).miniSectionId ||
         undefined,
+      ...(chosen.work ? { work: chosen.work } : {}),
     };
 
     // Final validation of the used material clone
@@ -545,6 +552,8 @@ export const POST = async (req: NextRequest) => {
       {
         success: true,
         message: `Successfully added ${qnt} ${available.unit} of ${available.name} to used materials`,
+        // the work chosen was removed in the meantime: the usage is saved without it
+        ...(chosen.dropped ? { workDropped: true } : {}),
         data: {
           projectId: cleanedProject?._id,
           sectionId: sectionId,

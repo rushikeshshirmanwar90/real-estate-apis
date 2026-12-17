@@ -1,6 +1,6 @@
 import { mirrorContractDeleted, mirrorContractorPayment } from "@/lib/services/money/mirror";
 import { ContractRateError, retentionOf } from "@/lib/services/contractRates";
-import { contractSummary, hasRates, worksForNewContract, type ContractDoc } from "@/lib/services/contractWork";
+import { contractSummary, withoutMaterial, hasRates, worksForNewContract, type ContractDoc } from "@/lib/services/contractWork";
 import { Bill } from "@/lib/models/Xsite/Bill";
 import { notifyContractor, paymentMessage } from "@/lib/services/contractNotify";
 import { withRequestId } from "@/lib/services/money/requestLog";
@@ -193,7 +193,8 @@ export const GET = async (req: NextRequest) => {
       if (view === "hidden") return [];
       if (view === "names") return [{ ...namesOnly(obj), canManage: false, amountsHidden: true }];
       // Step 17: due now, paid and what is left to bill, for a contract that has works
-      const summary = (obj.workItems ?? []).length > 0 ? await contractSummary(c._id) : undefined;
+      const full = (obj.workItems ?? []).length > 0 ? await contractSummary(c._id) : undefined;
+      const summary = full && !canManage ? withoutMaterial(full) : full;
       return [{ ...obj, commitment: commitmentsById.get(String(c._id)) || null, canManage, amountsHidden: false, ...(summary ? { summary } : {}) }];
     }))).flat();
 

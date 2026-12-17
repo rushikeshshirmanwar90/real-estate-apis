@@ -6,7 +6,7 @@
 import { NextRequest } from "next/server";
 import { Types } from "mongoose";
 import { Bill } from "@/lib/models/Xsite/Bill";
-import { contractSummary, sendWorkBill } from "@/lib/services/contractWork";
+import { contractSummary, sendWorkBill, withoutMaterial } from "@/lib/services/contractWork";
 import { answerFor, callerOf } from "@/lib/services/money/contractRoute";
 import { withRequestId } from "@/lib/services/money/requestLog";
 import { parseDate, readBody } from "@/lib/services/money/routeHelpers";
@@ -20,7 +20,8 @@ export const GET = async (req: NextRequest, { params }: Ctx) => {
   if (caller.denied) return caller.denied;
   if (!caller.canView) return errorResponse("You can't see this contract's bills.", 403);
   const bills = await Bill.find({ contractId: new Types.ObjectId(id), kind: "work" }).sort({ billDate: -1, _id: -1 }).lean();
-  return successResponse({ bills, summary: await contractSummary(id) }, "Work bills");
+  const summary = await contractSummary(id);
+  return successResponse({ bills, summary: caller.mode === "own" ? withoutMaterial(summary) : summary }, "Work bills");
 };
 
 const postBill = async (req: NextRequest, { params }: Ctx) => {

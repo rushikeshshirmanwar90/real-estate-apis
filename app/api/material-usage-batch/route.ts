@@ -17,6 +17,7 @@ import {
   safeRedisKeysCache 
 } from "@/lib/utils/redis-helpers";
 import { withoutUsedUp } from "@/lib/services/materialStock";
+import { resolveWork, type UsageWork } from "@/lib/services/usageWork";
 
 // Local types matching MaterialSchema
 type Specs = Record<string, unknown>;
@@ -33,6 +34,7 @@ type MaterialSubdoc = {
   miniSectionId?: string;
   phaseId?: string;
   phaseName?: string;
+  work?: UsageWork;
 };
 
 type MaterialUsage = {
@@ -158,6 +160,16 @@ export const POST = async (req: NextRequest | Request) => {
     const materialUpdates: Array<{ materialId: string; quantity: number }> = [];
     let totalCostOfUsedMaterials = 0;
 
+    // Optional work label (Step 19): one for all materials in `body.work`, or one on each usage. The server fills in names.
+    let workDropped = false;
+    const workOf = async (u: { work?: unknown }): Promise<UsageWork | undefined> => {
+      const input = u.work !== undefined ? u.work : body.work;
+      if (!input) return undefined;
+      const r = await resolveWork(String(projectId), input);
+      if (r.dropped) workDropped = true;
+      return r.work;
+    };
+
     // Process each material usage
     for (const usage of materialUsages) {
       const { materialId, quantity } = usage;
@@ -262,6 +274,8 @@ export const POST = async (req: NextRequest | Request) => {
         );
       }
 
+      const work = await workOf(usage);
+
       // Prepare used material clone with validated cost values
       const usedClone: MaterialSubdoc = {
         name: available.name,
@@ -279,6 +293,7 @@ export const POST = async (req: NextRequest | Request) => {
         // phase (e.g. "Slab Work") so the app can show what work the material went to.
         phaseId: phaseId ? String(phaseId) : undefined,
         phaseName: phaseName ? String(phaseName) : undefined,
+        ...(work ? { work } : {}),
       };
 
       // Final validation of the used material clone
@@ -517,6 +532,7 @@ export const POST = async (req: NextRequest | Request) => {
         totalCost: material.totalCost,
         sectionId: material.sectionId || (sectionId ? String(sectionId) : undefined),
         miniSectionId: material.miniSectionId || (miniSectionId ? String(miniSectionId) : undefined),
+        ...(material.work ? { work: material.work } : {}),
         addedAt: new Date()
       }));
 
@@ -644,6 +660,7 @@ export const POST = async (req: NextRequest | Request) => {
       {
         success: true,
         message: `Successfully added ${usedMaterials.length} materials to used materials`,
+        ...(workDropped ? { workDropped: true } : {}),
         data: {
           projectId: cleanedProject?._id,
           sectionId: sectionId,

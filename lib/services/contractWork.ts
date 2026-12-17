@@ -515,8 +515,15 @@ export interface ContractSummary {
   /** contract − what bills (waiting or approved) already use */
   toBeBilled: number;
   waitingApproval: number;
-  works: Array<{ id: string; name: string; unit: string; rate: number; qty: number; amount: number; billedQty: number; billedAmount: number; percent: number; isActive: boolean; closedQty: number }>;
+  works: Array<{ id: string; name: string; unit: string; rate: number; qty: number; amount: number; billedQty: number; billedAmount: number; percent: number; isActive: boolean; closedQty: number; materialCost: number }>;
+  /** paise: material used in this contract's sections with no work chosen, so a low material cost isn't trusted by mistake (Step 19) */
+  materialNoWork: number;
 }
+
+/** The contractor himself doesn't see what the owner spends on material for his work (Step 19) */
+export const withoutMaterial = (s: ContractSummary): ContractSummary => ({
+  ...s, materialNoWork: 0, works: s.works.map((w) => ({ ...w, materialCost: 0 })),
+});
 
 export async function contractSummary(contractId: unknown): Promise<ContractSummary> {
   await connect();
@@ -530,13 +537,19 @@ export async function contractSummary(contractId: unknown): Promise<ContractSumm
   const discount = sum(counted, (b) => b.discount);
   const paid = Math.round((c.payments ?? []).reduce((s, p) => s + (Number(p.amount) || 0), 0) * 100);
   const dueNow = sum(bills.filter((b) => b.status === "open"), (b) => b.total - b.discount - b.held - b.paid);
+  // Material used for each work (a label chosen on the usage form), in paise. Usage costs are rupees.
+  const usedRows = ((await Projects.findById(c.projectId).select("MaterialUsed").lean()) as unknown as { MaterialUsed?: Array<{ totalCost?: number; sectionId?: string; work?: { workItemId?: string; contractId?: string } }> } | null)?.MaterialUsed ?? [];
+  const sections = [...((c as unknown as { sectionIds?: string[] }).sectionIds ?? []), ...((c as unknown as { sectionId?: string }).sectionId ? [(c as unknown as { sectionId: string }).sectionId] : [])].map(String);
+  const paise = (rows: typeof usedRows) => Math.round(rows.reduce((t, r) => t + (Number(r.totalCost) || 0), 0) * 100);
+  const materialNoWork = paise(usedRows.filter((r) => !r.work && (sections.length === 0 || sections.includes(String(r.sectionId)))));
   const works = (c.workItems ?? []).map((w) => {
+    const materialCost = paise(usedRows.filter((r) => r.work?.workItemId && String(r.work.workItemId) === String(w._id)));
     const billedAmount = w.unit === "fixed" ? w.billedQty : Math.round(w.rate * w.billedQty);
     const base = w.unit === "fixed" ? w.amount : w.qty;
     return {
       id: String(w._id), name: w.name, unit: w.unit, rate: w.rate, qty: w.qty, amount: w.amount, billedQty: w.billedQty ?? 0, billedAmount,
       percent: base > 0 ? Math.min(100, Math.round(((w.billedQty ?? 0) / base) * 100)) : 0,
-      isActive: w.isActive !== false, closedQty: w.closedQty ?? 0,
+      isActive: w.isActive !== false, closedQty: w.closedQty ?? 0, materialCost,
     };
   });
   const active = works.filter((w) => w.isActive);
@@ -545,6 +558,6 @@ export async function contractSummary(contractId: unknown): Promise<ContractSumm
     advance: Math.max(0, paid - (approved - held - discount)),
     toBeBilled: active.reduce((s, w) => s + Math.max(0, w.amount - w.billedAmount), 0),
     waitingApproval: sum(bills.filter((b) => b.status === "submitted"), (b) => b.total),
-    works,
+    works, materialNoWork,
   };
 }

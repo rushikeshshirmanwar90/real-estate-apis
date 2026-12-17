@@ -56,6 +56,19 @@ export const MaterialSiteImageSchema = new Schema(
   { _id: false }
 );
 
+// What work a material was used for (payments plan, Step 19): only a label, it never changes stock or pay
+const UsageWorkSchema = new Schema(
+  {
+    type: { type: String, enum: ["contract", "other"], required: true },
+    contractId: { type: String, required: false },
+    workItemId: { type: String, required: false },
+    name: { type: String, required: true },
+    // Copied, so old entries still make sense if the contract changes
+    contractorName: { type: String, required: false },
+  },
+  { _id: false }
+);
+
 export const MaterialSchema = new Schema(
   {
     name: {
@@ -115,6 +128,9 @@ export const MaterialSchema = new Schema(
       type: String,
       required: false,
     },
+
+    // What work the material was used for (Step 19); without it Mongoose would drop the field
+    work: { type: UsageWorkSchema, required: false },
 
     // Vendor payment — intentionally has NO default so materials added without
     // recording payment stay undefined (the UI shows no payment badge for them,

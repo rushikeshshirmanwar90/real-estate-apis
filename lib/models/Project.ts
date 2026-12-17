@@ -28,6 +28,19 @@ const SectionSchema = new Schema(
   { _id: true }
 );
 
+// What work a material was used for (payments plan, Step 19): only a label, it never changes stock or pay
+const UsageWorkSchema = new Schema(
+  {
+    type: { type: String, enum: ["contract", "other"], required: true },
+    contractId: { type: String, required: false },
+    workItemId: { type: String, required: false },
+    name: { type: String, required: true },
+    // Copied, so old entries still make sense if the contract changes
+    contractorName: { type: String, required: false },
+  },
+  { _id: false }
+);
+
 const MaterialUsedSchema = new Schema(
   {
     name: {
@@ -77,6 +90,7 @@ const MaterialUsedSchema = new Schema(
       type: String,
       required: false,
     },
+    work: { type: UsageWorkSchema, required: false },
     // Set on entries created by a super-admin Excel import, so the import can be undone
     importId: {
       type: String,
