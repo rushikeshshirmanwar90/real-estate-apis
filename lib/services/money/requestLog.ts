@@ -35,7 +35,8 @@ async function readIds(req: NextRequest): Promise<{ requestId?: string; scope: s
   }
   const raw = body.requestId ?? req.headers.get("x-request-id");
   const requestId = typeof raw === "string" && raw.trim() && raw.trim().length <= 100 ? raw.trim() : undefined;
-  const scope = String(body.clientId ?? body.contractorId ?? body.projectId ?? "");
+  // Routes whose body names none of these (contract work bills) are scoped by their own path
+  const scope = String(body.clientId ?? body.contractorId ?? body.projectId ?? new URL(req.url).pathname);
   return { requestId, scope };
 }
 

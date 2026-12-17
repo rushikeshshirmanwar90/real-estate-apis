@@ -172,6 +172,8 @@ export interface CreateBillInput {
   billNo?: string;
   billDate?: Date;
   photos?: string[];
+  /** A work bill: the sender's note and place */
+  note?: string;
   /** The same purchase never creates two bills: a repeat returns the first */
   sourceKey?: string;
   /** Only an owner or admin may choose "open" for a work bill; otherwise work bills start "submitted" */
@@ -212,6 +214,8 @@ export async function createBill(input: CreateBillInput): Promise<{ bill: Doc<IB
       billNo: input.billNo,
       billDate: input.billDate ?? new Date(),
       photos: input.photos ?? [],
+      note: input.note,
+      sentTotal: input.kind === "work" ? total : undefined,
       total,
       held,
       status,
@@ -298,6 +302,145 @@ export async function voidBill(input: {
     throw new MoneyError(409, `This bill is ${STATUS_WORDS[existing.status] ?? existing.status}.`);
   }
   return { bill };
+}
+
+// ─── Work bills: approve, reject, release security money (Step 16) ─────────
+
+/** Owner, admin, or a partner on the site: never on their own contract */
+async function requireCanApprove(actor: MoneyActor, bill: Doc<IBill>) {
+  if (!isAdmin(actor)) {
+    if (actor.role !== "partner" || !(actor.siteIds ?? []).includes(String(bill.projectId))) {
+      throw new MoneyError(403, "Only the owner, an admin or a partner on this site can approve work bills.");
+    }
+  }
+  const payee = await Payee.findById(bill.payeeId).lean();
+  if (payee?.staffId && actor.staffId && String(payee.staffId) === actor.staffId) {
+    throw new MoneyError(403, "Nobody can approve their own work bill.");
+  }
+}
+
+async function findWorkBill(clientId: Types.ObjectId, billId: Types.ObjectId): Promise<Doc<IBill>> {
+  const bill = (await Bill.findOne({ _id: billId, clientId }).lean()) as Doc<IBill> | null;
+  if (!bill || bill.kind !== "work") throw new MoneyError(404, "Work bill not found.");
+  return bill;
+}
+
+/**
+ * Approves a work bill: the approver's quantities and amounts become the bill, the sender's
+ * stay beside them (`sentQty`, `sentAmount`, `sentTotal`), and the bill becomes a due.
+ * `items` are the final lines (the route works the amounts out from the contract rates);
+ * `held` is the security money kept back from this bill.
+ */
+export async function approveWorkBill(input: {
+  clientId: string | Types.ObjectId;
+  billId: string | Types.ObjectId;
+  items: IBillItem[];
+  held: number;
+  actor: MoneyActor;
+}): Promise<{ bill: Doc<IBill> }> {
+  const clientId = toId(input.clientId, "Company");
+  const billId = toId(input.billId, "Bill");
+  await connect();
+  const bill = await findWorkBill(clientId, billId);
+  await requireCanApprove(input.actor, bill);
+  if (bill.status !== "submitted") throw new MoneyError(409, `This bill is ${STATUS_WORDS[bill.status] ?? bill.status}, so it can't be approved.`);
+  if (input.items.length === 0) throw new MoneyError(400, "A bill needs at least one line.");
+  const total = input.items.reduce((sum, i) => sum + wholePaise(i.amount, "A line amount", { min: 0 }), 0);
+  if (total <= 0) throw new MoneyError(400, "The approved total must be above 0. Reject the bill instead.");
+  const held = wholePaise(input.held, "The held amount", { min: 0 });
+  if (held > total) throw new MoneyError(400, "The held amount can't be more than the bill.");
+  const sentTotal = bill.sentTotal ?? bill.total;
+
+  const updated = await updateOneBill(
+    { _id: billId, clientId, kind: "work", status: "submitted" },
+    [
+      {
+        $set: {
+          items: input.items, total, held, sentTotal, status: "open",
+          approvedBy: Types.ObjectId.isValid(input.actor.id) ? new Types.ObjectId(input.actor.id) : null,
+          approvedAt: new Date(), updatedAt: new Date(),
+        },
+      },
+    ]
+  );
+  if (!updated) throw new MoneyError(409, "The bill was approved or changed at the same moment. Check it and try again.");
+  return { bill: updated };
+}
+
+/** Rejects a work bill with a reason; the quantities it held go back to the contract (the route does that) */
+export async function rejectWorkBill(input: {
+  clientId: string | Types.ObjectId;
+  billId: string | Types.ObjectId;
+  reason: string;
+  actor: MoneyActor;
+}): Promise<{ bill: Doc<IBill> }> {
+  const clientId = toId(input.clientId, "Company");
+  const billId = toId(input.billId, "Bill");
+  const reason = reasonOf(input.reason);
+  await connect();
+  const bill = await findWorkBill(clientId, billId);
+  await requireCanApprove(input.actor, bill);
+  const updated = await updateOneBill(
+    { _id: billId, clientId, kind: "work", status: "submitted" },
+    [{ $set: { status: "rejected", rejectReason: reason, updatedAt: new Date() } }]
+  );
+  if (!updated) throw new MoneyError(409, `This bill is ${STATUS_WORDS[bill.status] ?? bill.status}, so it can't be rejected.`);
+  return { bill: updated };
+}
+
+/** Puts the advance a payee already holds on this site against a bill, oldest advance first */
+export async function applyAdvances(input: {
+  clientId: string | Types.ObjectId;
+  billId: string | Types.ObjectId;
+  actor: MoneyActor;
+}): Promise<{ used: number }> {
+  const clientId = toId(input.clientId, "Company");
+  const billId = toId(input.billId, "Bill");
+  await connect();
+  const bill = (await Bill.findOne({ _id: billId, clientId }).lean()) as Doc<IBill> | null;
+  if (!bill || bill.status !== "open") return { used: 0 };
+  const advances = (await PayeePayment.find({
+    clientId, payeeId: bill.payeeId, advanceProjectId: bill.projectId, reversesId: null, reversedBy: null,
+  }).sort({ date: 1, _id: 1 }).lean()) as unknown as Array<Doc<IPayeePayment>>;
+  let used = 0;
+  for (const p of advances) {
+    const fresh = (await Bill.findById(billId).lean()) as Doc<IBill> | null;
+    const due = fresh ? dueOf(fresh) : 0;
+    if (!fresh || fresh.status !== "open" || due <= 0) break;
+    const take = Math.min(due, advanceOf(p));
+    if (take <= 0) continue;
+    await useAdvance({ clientId, paymentId: p._id, billId, amount: take, actor: input.actor });
+    used += take;
+  }
+  return { used };
+}
+
+/** Final settlement: gives back the security money held on a contract's bills. Returns the paise released. */
+export async function releaseHeld(input: {
+  clientId: string | Types.ObjectId;
+  contractId: string | Types.ObjectId;
+  actor: MoneyActor;
+}): Promise<{ released: number }> {
+  const clientId = toId(input.clientId, "Company");
+  const contractId = toId(input.contractId, "Contract");
+  const { actor } = input;
+  if (!isAdmin(actor) && actor.role !== "partner" && !actor.manageContractors) {
+    throw new MoneyError(403, "You are not allowed to settle contracts.");
+  }
+  await connect();
+  const filter = { clientId, contractId, kind: "work", status: { $in: ["open", "paid"] }, held: { $gt: 0 } };
+  return requireTransaction(async (session) => {
+    const bills = (await Bill.find(filter).session(session).lean()) as unknown as Array<Doc<IBill>>;
+    const released = bills.reduce((sum, b) => sum + b.held, 0);
+    if (released > 0) {
+      await Bill.collection.updateMany(
+        filter,
+        [{ $set: { held: 0, updatedAt: new Date() } }, { $set: { status: { $cond: [{ $eq: [DUE, 0] }, "paid", "open"] } } }],
+        { session }
+      );
+    }
+    return { released };
+  });
 }
 
 // ─── Payments ───────────────────────────────────────────────────────────────

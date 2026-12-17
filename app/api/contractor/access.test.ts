@@ -54,6 +54,12 @@ const pay = (contractorId: string, amount: number, extra: Record<string, unknown
 const edit = (contractorId: string) =>
   call(PATCH, "PATCH", "/api/contractor", { contractorId, action: "edit_contractor", totalAmount: 999999 });
 const remove = (contractorId: string) => call(DELETE, "DELETE", `/api/contractor?contractorId=${contractorId}`);
+// Step 16: a contract with payments can't be deleted, so the tests that expect a delete empty it first
+// (the refusal is tested in contract-rates.test.ts)
+const removeEmptied = async (contractorId: string) => {
+  await contracts().updateOne({ _id: new Types.ObjectId(contractorId) }, { $set: { payments: [], totalPaid: 0 } });
+  return remove(contractorId);
+};
 const assign = (staffId: string, projectId = SITE_A) =>
   call(POST, "POST", "/api/contractor", { projectId, staffId, contractType: "Plumbing", totalAmount: 50000 });
 const list = (projectId = SITE_A) => call(GET, "GET", `/api/contractor?projectId=${projectId}`);
@@ -121,7 +127,7 @@ describe("changing, paying and deleting a contract (problem 6)", () => {
     as(session());
     expect((await pay(RAVI_CONTRACT, 1000)).status).toBe(200);
     expect((await edit(RAVI_CONTRACT)).status).toBe(200);
-    expect((await remove(RAVI_CONTRACT)).status).toBe(200);
+    expect((await removeEmptied(RAVI_CONTRACT)).status).toBe(200);
   });
 
   it.each([
@@ -368,6 +374,6 @@ it("deleting a contract closes its open promise (Step 5, problem 11)", async () 
   as(ownerSession);
   const promises = mongoose.connection.collection("paymentcommitments");
   await promises.insertOne({ entityType: "contractor", entityId: new Types.ObjectId(RAVI_CONTRACT), status: "overdue", amountDue: 90000, totalCost: 100000 });
-  expect((await remove(RAVI_CONTRACT)).status).toBe(200);
+  expect((await removeEmptied(RAVI_CONTRACT)).status).toBe(200);
   expect(await promises.findOne({})).toMatchObject({ status: "resolved", resolvedReason: "deleted" });
 });

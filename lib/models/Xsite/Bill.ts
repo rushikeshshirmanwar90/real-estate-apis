@@ -23,6 +23,10 @@ export interface IBillItem {
   amount: number;
   batchId?: Types.ObjectId;
   workItemId?: Types.ObjectId;
+  /** Work bills: what the sender wrote, kept beside the approved `qty` / `amount` */
+  sentQty?: number;
+  /** paise, work bills */
+  sentAmount?: number;
 }
 
 export interface IBill {
@@ -46,6 +50,13 @@ export interface IBill {
   sourceKey?: string;
   voidReason?: string;
   discountReason?: string;
+  /** Work bills: why it was rejected, who approved it and when, the note and place the sender wrote */
+  rejectReason?: string;
+  approvedBy?: Types.ObjectId;
+  approvedAt?: Date;
+  note?: string;
+  /** paise: the total the sender asked for, kept when the approver corrects the quantities */
+  sentTotal?: number;
   createdBy?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -67,6 +78,8 @@ const BillItemSchema = new Schema<IBillItem>(
     amount: { type: Number, required: true, validate: wholePaise },
     batchId: { type: Schema.Types.ObjectId },
     workItemId: { type: Schema.Types.ObjectId },
+    sentQty: { type: Number, min: 0 },
+    sentAmount: { type: Number, validate: wholePaise },
   },
   { _id: false }
 );
@@ -91,6 +104,11 @@ const BillSchema = new Schema<IBill>(
     sourceKey: { type: String },
     voidReason: { type: String, trim: true, maxlength: 500 },
     discountReason: { type: String, trim: true, maxlength: 500 },
+    rejectReason: { type: String, trim: true, maxlength: 500 },
+    approvedBy: { type: Schema.Types.ObjectId },
+    approvedAt: { type: Date },
+    note: { type: String, trim: true, maxlength: 500 },
+    sentTotal: { type: Number, validate: wholePaise },
     createdBy: { type: Schema.Types.ObjectId },
   },
   { timestamps: true }

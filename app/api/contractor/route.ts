@@ -1,4 +1,7 @@
 import { mirrorContractDeleted, mirrorContractorPayment } from "@/lib/services/money/mirror";
+import { ContractRateError, retentionOf } from "@/lib/services/contractRates";
+import { hasRates, worksForNewContract, type ContractDoc } from "@/lib/services/contractWork";
+import { Bill } from "@/lib/models/Xsite/Bill";
 import { withRequestId } from "@/lib/services/money/requestLog";
 import { Contractor } from "@/lib/models/Xsite/Contractor";
 import { projectAccessError, recordAccessError, scopeAccessError } from "@/lib/auth/session";
@@ -39,6 +42,7 @@ interface ContractorDocument extends Document {
   contractType: string;
   paymentSchedule: string;
   totalAmount: number;
+  workItems?: Array<Record<string, unknown>>;
   usedAmount: number;
   payments: Array<{
     // Assigned by Mongoose once the payment is saved
@@ -96,6 +100,20 @@ async function setContractTotal(
   return {
     error: errorResponse(`₹${paid.toLocaleString("en-IN")} is already paid on this contract. The total can't be less than that.`, 400),
   };
+}
+
+const OLD_APP_MESSAGE = "This contract has rates for each work. Please update the app to change it.";
+
+/** An old app only knows a lump sum: for a contract without rates, keep its one fixed work in step with the total */
+async function syncLegacyWork(ContractorModel: Model<ContractorDocument>, id: unknown) {
+  const fresh = (await ContractorModel.findById(id).lean()) as unknown as ContractDoc | null;
+  if (!fresh || hasRates(fresh)) return;
+  const paise = Math.round((Number(fresh.totalAmount) || 0) * 100);
+  const works = (fresh.workItems ?? []).filter((w) => w.isActive !== false);
+  const next = works.length === 1
+    ? [{ ...works[0], amount: paise, qty: 1, rate: 0 }]
+    : paise > 0 ? [{ name: fresh.contractType, unit: "fixed", rate: 0, qty: 1, amount: paise, billedQty: 0, isActive: true, rateHistory: [] }] : [];
+  await ContractorModel.updateOne({ _id: id }, { $set: { workItems: next } });
 }
 
 // Helper function to validate MongoDB ObjectId
@@ -208,11 +226,12 @@ export const POST = async (req: NextRequest) => {
     await connect();
     const data = await req.json();
     const { projectId, sectionId, staffId, contractType, totalAmount, paymentSchedule } = data;
+    const sendsWorks = Array.isArray(data.workItems) && data.workItems.length > 0;
     const denied = await projectAccessError(session, projectId);
     if (denied) return denied;
 
     // Validate fields
-    if (!projectId || !staffId || !contractType || totalAmount === undefined) {
+    if (!projectId || !staffId || !contractType || (totalAmount === undefined && !sendsWorks)) {
       return errorResponse("Project ID, staff ID, contract type, and total amount are required", 400);
     }
 
@@ -308,7 +327,40 @@ export const POST = async (req: NextRequest) => {
     // If there's an existing contractor for this projectId, staffId and contractType, update it
     let contractor = await ContractorModel.findOne({ projectId, staffId, contractType });
 
+    // Step 16: the works with their rates. The server works out every amount and the total.
+    let planned: ReturnType<typeof worksForNewContract>;
+    let retentionPercent = 0;
+    let startDate: Date | undefined;
+    let endDate: Date | undefined;
+    try {
+      planned = worksForNewContract(contractType, data);
+      if (data.retentionPercent !== undefined) {
+        retentionPercent = Number(data.retentionPercent);
+        retentionOf(100, retentionPercent);
+      }
+      for (const [key, set] of [["startDate", (d: Date) => (startDate = d)], ["endDate", (d: Date) => (endDate = d)]] as const) {
+        if (data[key]) {
+          const d = new Date(data[key]);
+          if (Number.isNaN(+d)) return errorResponse(`${key} must be a valid date`, 400);
+          set(d);
+        }
+      }
+    } catch (error) {
+      if (error instanceof ContractRateError) return errorResponse(error.message, error.status);
+      throw error;
+    }
+    const sectionIds: string[] = Array.isArray(data.sectionIds)
+      ? data.sectionIds.filter((x: unknown): x is string => typeof x === "string" && x.trim() !== "")
+      : sectionId ? [String(sectionId)] : [];
+    const total = planned.legacy ? Number(totalAmount) : planned.works.reduce((sum, w) => sum + w.amount, 0) / 100;
+
     if (contractor) {
+      // Problem 19: assigning the same person the same work again no longer overwrites the amount.
+      if (!planned.legacy) {
+        return successResponse({ ...contractor.toObject(), existing: true }, "This person already has this work here. Open it to add works or change a rate.", 200);
+      }
+      // An old app sends only a total: fine for a contract without rates, refused when it has rates
+      if (hasRates(contractor.toObject() as unknown as ContractDoc)) return errorResponse(OLD_APP_MESSAGE, 409);
       const edited = await setContractTotal(ContractorModel, contractor._id, {
         totalAmount: Number(totalAmount),
         ...(sectionId ? { sectionId } : {}),
@@ -316,14 +368,21 @@ export const POST = async (req: NextRequest) => {
       });
       if ("error" in edited) return edited.error;
       contractor = edited.contract;
+      await syncLegacyWork(ContractorModel, contractor._id);
+      contractor = (await ContractorModel.findById(contractor._id)) ?? contractor;
       console.log(`✅ Updated existing Contractor record ${contractor._id}`);
     } else {
       contractor = new ContractorModel({
         projectId,
-        sectionId,
+        sectionId: sectionIds[0] ?? sectionId,
+        sectionIds,
         staffId,
         contractType,
-        totalAmount,
+        totalAmount: total,
+        workItems: planned.works.map((w) => ({ ...w, billedQty: 0, isActive: true })),
+        retentionPercent,
+        ...(startDate ? { startDate } : {}),
+        ...(endDate ? { endDate } : {}),
         paymentSchedule: paymentSchedule || 'weekly',
         usedAmount: 0,
       });
@@ -473,7 +532,8 @@ const patchContractor = async (req: NextRequest) => {
           {
             $set: {
               totalPaid: { $sum: "$payments.amount" },
-              ...(paymentType === "final" ? { status: "completed" } : {}),
+              // A contract with rates is closed by the final settlement, not by a payment (Step 16)
+              ...(paymentType === "final" && !hasRates(contractor.toObject() as unknown as ContractDoc) ? { status: "completed" } : {}),
               updatedAt: "$$NOW",
             },
           },
@@ -573,6 +633,9 @@ const patchContractor = async (req: NextRequest) => {
         return errorResponse("Valid status ('active' or 'completed') is required", 400);
       }
 
+      if (status === "completed" && hasRates(contractor.toObject() as unknown as ContractDoc)) {
+        return errorResponse("Close this contract with the final settlement: give back the security money, pay what is due, then complete it.", 409);
+      }
       contractor.status = status;
       await contractor.save();
       console.log(`✅ Updated status of contractor ${contractor._id} to ${status}`);
@@ -584,6 +647,7 @@ const patchContractor = async (req: NextRequest) => {
         if (isNaN(Number(totalAmount)) || Number(totalAmount) < 0) {
           return errorResponse("Valid budget amount is required", 400);
         }
+        if (hasRates(contractor.toObject() as unknown as ContractDoc)) return errorResponse(OLD_APP_MESSAGE, 409);
         changes.totalAmount = Number(totalAmount);
       }
       if (contractType) {
@@ -595,6 +659,10 @@ const patchContractor = async (req: NextRequest) => {
       const edited = await setContractTotal(ContractorModel, contractor._id, changes);
       if ("error" in edited) return edited.error;
       contractor = edited.contract;
+      if (changes.totalAmount !== undefined) {
+        await syncLegacyWork(ContractorModel, contractor._id);
+        contractor = (await ContractorModel.findById(contractor._id)) ?? contractor;
+      }
       console.log(`✅ Edited contractor ${contractor._id} budget to ₹${totalAmount}`);
 
     } else {
@@ -653,6 +721,12 @@ export const DELETE = async (req: NextRequest) => {
     // Step 4 (D4): who may delete this contract; never your own
     const notAllowed = await contractChangeError(session, contractor.projectId, contractor.staffId);
     if (notAllowed) return notAllowed;
+
+    // Step 16: a contract with bills or payments is closed, not deleted
+    const hasBills = await Bill.exists({ contractId: contractor._id, status: { $ne: "void" } });
+    if (hasBills || (contractor.payments ?? []).length > 0) {
+      return errorResponse("This contract has bills or payments, so it can't be deleted. Close it with the final settlement instead.", 409);
+    }
 
     const projectId = contractor.projectId.toString();
     const staffId = contractor.staffId.toString();

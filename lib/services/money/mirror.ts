@@ -503,7 +503,8 @@ export async function mirrorContractorPayment(input: {
       method: "other",
       date: input.date,
       note: input.note,
-      skipBills: true,
+      // Approved work bills on this site are paid first, oldest first; what is left is kept ahead (Step 16)
+      projectIds: [input.projectId],
       asAdvance: true,
       advanceProjectId: input.projectId,
       requestId: `contractor:${String(input.contractId)}:${String(input.paymentId)}`,
