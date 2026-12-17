@@ -1,3 +1,4 @@
+import { mirrorPurchase } from "@/lib/services/money/mirror";
 import { withRequestId } from "@/lib/services/money/requestLog";
 import { checkValidClient, type Session } from "@/lib/auth";
 import { orderLabel, orderOfBatch } from "@/lib/services/orderBatches";
@@ -521,6 +522,7 @@ async function postAddStock(request: NextRequest) {
         console.log('========================================\n');
 
         // ✅ CREATE MATERIAL ACTIVITY ENTRY for notification system
+        let purchaseAnchor = String(new Types.ObjectId());
         try {
             console.log('📝 Creating material activity entry...');
 
@@ -596,6 +598,7 @@ async function postAddStock(request: NextRequest) {
 
             const materialActivity = new MaterialActivity(materialActivityPayload);
             await materialActivity.save();
+            purchaseAnchor = String(materialActivity._id);
 
             console.log('✅ Material activity created successfully:', materialActivity._id);
 
@@ -626,6 +629,26 @@ async function postAddStock(request: NextRequest) {
             console.error('⚠️ Failed to create material activity (non-critical):', activityError);
             // Don't fail the request if activity creation fails
         }
+
+        // The same purchase as a bill and a payment (plan step 10)
+        await mirrorPurchase({
+            clientId,
+            projectId: String(project._id),
+            anchorId: purchaseAnchor,
+            userId: (session as { loginUserId?: string }).loginUserId,
+            billDate: billingDate || new Date(),
+            lines: [{
+                batchId: String(updatedMaterial._id),
+                name: updatedMaterial.name,
+                unit: updatedMaterial.unit || "unit",
+                specs: updatedMaterial.specs || {},
+                qty: Number(quantity),
+                rate: Number(updatedMaterial.perUnitCost) || 0,
+                amount: addedCost,
+                vendorName: vendorName || undefined,
+                paid: Number(amountPaid) || 0,
+            }],
+        });
 
         // Invalidate cache for this project
         try {

@@ -1,3 +1,4 @@
+import { mirrorPurchase, billPaymentBlock, mirrorBatchDeleted, mirrorBatchEdited } from "@/lib/services/money/mirror";
 import { withRequestId } from "@/lib/services/money/requestLog";
 import { clientAccessError, projectAccessError, scopeAccessError } from "@/lib/auth/session";
 import { orderLabel, orderOfBatch, ordersOfBatches, receivingOrderId } from "@/lib/services/orderBatches";
@@ -1087,6 +1088,33 @@ const postMaterial = async (req: NextRequest) => {
           const materialActivity = new MaterialActivity(materialActivityPayload);
           await materialActivity.save();
           createdActivityIds.push(String(materialActivity._id));
+
+          // The same purchase as bills and payments (plan step 10). A shop order's
+          // receipt makes its own bill, so a purchase made while receiving makes none.
+          if (!receivingOrderId()) {
+            await mirrorPurchase({
+              clientId,
+              projectId,
+              anchorId: String(materialActivity._id),
+              userId: (session as { loginUserId?: string }).loginUserId,
+              billDate: new Date(),
+              lines: projectResults.map((r) => {
+                const q = Number(r.input.qnt) || Number(r.material?.qnt) || 0;
+                const rate = Number(r.input.perUnitCost) || Number(r.material?.perUnitCost) || 0;
+                return {
+                  batchId: String(r.material?._id),
+                  name: r.material?.name || r.input.materialName || "Unknown",
+                  unit: r.material?.unit || r.input.unit || "unit",
+                  specs: r.material?.specs || r.input.specs || {},
+                  qty: q,
+                  rate,
+                  amount: q * rate,
+                  vendorName: r.input.contractor_name || r.material?.contractor_name || undefined,
+                  paid: Number(r.input.amountPaid) || 0,
+                };
+              }),
+            });
+          }
           
           console.log(`✅ MaterialActivity created: ${materialActivity._id}`);
           
@@ -1248,6 +1276,7 @@ export const PATCH = async (req: NextRequest) => {
     }
 
     // Read, check, and write only if the batch still has the values read (rule G)
+    let editedFrom: StoredBatch | undefined;
     let outcome: RouteAnswer | { kind: "saved"; material: StoredBatch; projectInfo: StoredProject };
     try {
       outcome = await retryOnConflict(async () => {
@@ -1277,6 +1306,15 @@ export const PATCH = async (req: NextRequest) => {
           (u) => u.name === target.name && u.unit === target.unit
         );
         if (hasBeenUsed) return answer({ success: false, message: "Cannot edit stock that has already been used" }, 409);
+
+        // Step 10: a purchase with a payment on its bill is not edited: the payment is reversed first
+        const changesMoney =
+          qnt !== undefined || perUnitCost !== undefined || (contractor_name !== undefined && vendorKey(contractor_name) !== vendorKey(target.contractor_name));
+        if (changesMoney) {
+          const blocked = await billPaymentBlock(project.clientId, target._id, "edit");
+          if (blocked) return answer({ success: false, message: blocked }, 409);
+        }
+        editedFrom = target;
 
         // ── Apply changes ──
         const edited: StoredBatch = { ...target };
@@ -1335,6 +1373,19 @@ export const PATCH = async (req: NextRequest) => {
     }
     if (outcome.kind === "answer") return outcome.response;
     const { material } = outcome;
+
+    // The bills follow the new total or vendor (nothing was paid on them)
+    if (
+      editedFrom &&
+      (Number(editedFrom.totalCost) !== Number(material.totalCost) || vendorKey(editedFrom.contractor_name) !== vendorKey(material.contractor_name))
+    ) {
+      await mirrorBatchEdited({
+        clientId: outcome.projectInfo.clientId as never,
+        projectId,
+        batch: material as never,
+        userId: (session as { loginUserId?: string }).loginUserId,
+      });
+    }
 
     // Keep the promise (PaymentCommitment) in step with the new bill
     try {
@@ -1412,9 +1463,10 @@ export const DELETE = async (req: NextRequest) => {
     // Read, check, and remove only this batch, only if it still has the values
     // read (rule G). Never rewrite the whole MaterialAvailable list.
     let outcome: RouteAnswer | { kind: "deleted"; materialAvailable: StoredBatch[] };
+    let deletedClientId: unknown;
     try {
       outcome = await retryOnConflict(async () => {
-        const project = (await Projects.findById(projectId).select("MaterialAvailable").lean()) as StoredProject | null;
+        const project = (await Projects.findById(projectId).select("clientId MaterialAvailable").lean()) as StoredProject | null;
         if (!project) return answer({ success: false, message: "Project not found" }, 404);
 
         const target = (project.MaterialAvailable || []).find((m) => String(m._id) === materialId);
@@ -1428,6 +1480,11 @@ export const DELETE = async (req: NextRequest) => {
             409
           );
         }
+
+        // Step 10: a purchase with a payment on its bill is not deleted: the payment is reversed first
+        const paidBlock = await billPaymentBlock(project.clientId, target._id, "delete");
+        if (paidBlock) return answer({ success: false, message: paidBlock }, 409);
+        deletedClientId = project.clientId;
 
         // Rule F: a due on stock that was partly used or moved can't be deleted away
         const due = dueOf(target);
@@ -1458,6 +1515,11 @@ export const DELETE = async (req: NextRequest) => {
       throw error;
     }
     if (outcome.kind === "answer") return outcome.response;
+
+    // Its unpaid bills are cancelled, with the reason (plan step 10)
+    if (deletedClientId) {
+      await mirrorBatchDeleted(deletedClientId as never, materialId, (session as { loginUserId?: string }).loginUserId);
+    }
 
     // The batch is gone, so its payments stop counting toward the partnership
     await voidLedgerForSource("material", [materialId], "Material batch deleted");

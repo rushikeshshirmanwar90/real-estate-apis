@@ -1,3 +1,4 @@
+import { mirrorPayment } from "@/lib/services/money/mirror";
 import { withRequestId } from "@/lib/services/money/requestLog";
 import { checkValidClient, type Session } from "@/lib/auth";
 import { authErrorResponse, scopeAccessError } from "@/lib/auth/session";
@@ -404,6 +405,15 @@ const postMaterialPayment = async (request: NextRequest) => {
       copied: SyncResult[],
       warnings: string[]
     ): Promise<NextResponse> => {
+      // The same payment as a PayeePayment on the bills of these batches (plan step 10)
+      await mirrorPayment({
+        clientId,
+        batchIds: materialIds,
+        amount: appliedAmount,
+        userId: (session as { loginUserId?: string }).loginUserId,
+        requestId: typeof body?.requestId === "string" ? body.requestId : undefined,
+      });
+
       // ── Recompute the aggregate for the affected batches ──────────────────
       const updated = (project.MaterialAvailable || []).filter((m: any) =>
         idSet.has(String(m._id))

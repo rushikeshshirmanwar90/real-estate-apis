@@ -1,3 +1,4 @@
+import { mirrorOrderReceipt } from "@/lib/services/money/mirror";
 import { NextRequest } from "next/server";
 import type { Document, Model } from "mongoose";
 import type { UserSession } from "@/lib/auth/session";
@@ -246,6 +247,39 @@ export async function receiveOrder(input: {
       logger.error("Order received but the order record couldn't be updated", { orderId: String(order._id) });
       return fail(500, "The material was added to the project, but the order couldn't be updated. Please contact support.");
     }
+
+    // The bill for what arrived (plan step 10): with GST, the first receipt also carries the delivery charge, the last takes the rest
+    await mirrorOrderReceipt({
+      clientId: String(order.clientId),
+      projectId: String(order.projectId),
+      orderId: String(order._id),
+      vendorId: String(order.vendorId),
+      shopName: vendor?.shopName ?? "Xsite shop",
+      orderGrand: order.totals.grand,
+      deliveryCharge: order.totals.delivery ?? 0,
+      firstReceipt,
+      lastReceipt: allIn,
+      lines: receiving.flatMap((l, i) =>
+        added.results[i]?.success && added.results[i]?.material?._id
+          ? [
+              {
+                batchId: String(added.results[i].material!._id),
+                name: l.item.name,
+                unit: l.item.unit,
+                specs: l.item.specs instanceof Map ? Object.fromEntries(l.item.specs) : l.item.specs,
+                qty: l.received,
+                ratePaise: Math.round(unitPriceWithGst(l.item.priceAtOrder, l.item.gstRate)),
+                amountPaise: values[i],
+              },
+            ]
+          : []
+      ),
+      paidNow,
+      photos: Array.isArray(body.billImages)
+        ? (body.billImages as { url?: unknown }[]).map((p) => p?.url).filter((u): u is string => typeof u === "string")
+        : undefined,
+      userId: session.loginUserId,
+    });
 
     await recordReceivedOrder(String(order.vendorId), String(order.clientId), addedValue, { countOrder: firstReceipt }).catch((e) =>
       logger.error("recordReceivedOrder failed", { orderId: String(order._id), error: String(e) })

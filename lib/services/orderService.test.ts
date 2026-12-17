@@ -44,6 +44,11 @@ jest.mock("@/lib/services/orderSiteSync", () => ({
   ...jest.requireActual("@/lib/services/orderSiteSync"),
   syncOrderWithSite: jest.fn(async () => null),
 }));
+// The copy into the new money records (Bill, PayeePayment) is tested on a real database (money-mirror.test.ts)
+jest.mock("@/lib/services/money/mirror", () => ({
+  mirrorOrderReceipt: jest.fn(async () => null),
+  mirrorPayment: jest.fn(async () => null),
+}));
 jest.mock("@/lib/models/Xsite/LoginUsers", () => {
   const q = (v: unknown) => {
     const r: any = { select: () => r, lean: async () => (v ? JSON.parse(JSON.stringify(v)) : null) };
@@ -111,6 +116,7 @@ import { Client } from "@/lib/models/super-admin/Client";
 import { Projects } from "@/lib/models/Project";
 import { Activity } from "@/lib/models/Xsite/Activity";
 import { Counter } from "@/lib/models/Xsite/Counter";
+import { mirrorOrderReceipt } from "@/lib/services/money/mirror";
 import { MaterialOrder } from "@/lib/models/Xsite/MaterialOrder";
 import { StockMovement } from "@/lib/models/Xsite/StockMovement";
 import { Vendor } from "@/lib/models/Xsite/Vendor";
@@ -245,6 +251,7 @@ beforeEach(() => {
   Object.values(db).forEach((c) => c.reset());
   resetMemoryRateLimits();
   (addStockRoute as jest.Mock).mockClear();
+  (mirrorOrderReceipt as jest.Mock).mockClear();
   mockAddStockBodies.length = 0;
   mockBatchSeq = 0;
   (PushNotificationService.sendToUsers as jest.Mock).mockClear();
@@ -578,6 +585,10 @@ describe("receiving an order", () => {
     expect(second.body.data.order).toMatchObject({ status: "received", items: [{ qtyDelivered: 10 }] });
     expect(db.links.docs[0].orderCount).toBe(1); // one order, two receipts
     expect((addStockRoute as jest.Mock).mock.calls).toHaveLength(2);
+    // Step 10: each receipt makes a bill: the first carries the delivery charge, the last takes the rest
+    const receipts = (mirrorOrderReceipt as jest.Mock).mock.calls.map((c) => c[0]);
+    expect(receipts.map((r) => [r.firstReceipt, r.lastReceipt, r.lines[0].qty])).toEqual([[true, false, 6], [false, true, 4]]);
+    expect(receipts[1].orderGrand).toBe(receipts[0].orderGrand);
   });
 
   it("lets the shop close a short delivery and put the rest back in stock", async () => {

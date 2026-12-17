@@ -1,4 +1,5 @@
 // Database side of the super-admin Excel material import (see materialImport.ts for the rules).
+import { mirrorImport, mirrorImportUndone } from "@/lib/services/money/mirror";
 import { mongo, Types } from "mongoose";
 import connect from "@/lib/db";
 import { Projects } from "@/lib/models/Project";
@@ -147,6 +148,24 @@ export const applyImport = async (ctx: ProjectContext, plan: ImportPlan, fileNam
   } catch (error) {
     logger.error("Material import: stock snapshot failed (undo will check quantities only)", { importId, error: String(error) });
   }
+
+  // The same purchases as bills, and payments where an amount was given (plan step 10)
+  await mirrorImport({
+    clientId: ctx.clientId,
+    projectId: ctx.projectId,
+    importId,
+    lines: stock.map((a) => ({
+      batchId: String(a._id),
+      name: a.name,
+      unit: a.unit,
+      specs: a.specs,
+      qty: Number(a.qnt) || 0,
+      rate: Number(a.perUnitCost) || 0,
+      amount: Number(a.totalCost) || 0,
+      vendorName: a.contractor_name || undefined,
+      paid: Number(a.amountPaid) || 0,
+    })),
+  });
 
   // Activity feed: one "imported" entry, one "used" entry per section / mini-section.
   // Created directly (no push notifications for a bulk import).
@@ -335,6 +354,9 @@ export const undoImport = async (importId: string) => {
 
   await MaterialActivity.deleteMany({ importId });
   await MaterialImport.updateOne({ _id: record._id }, { status: "undone", undoneAt: new Date() });
+
+  // Its bills and payments go too: the payment made with the import is reversed, then the bills cancelled (plan step 10)
+  await mirrorImportUndone(record.clientId, importId);
 
   // The import's own money records go with it. A payment made later would have
   // blocked the undo above, so these can only be the import's own.

@@ -1,3 +1,4 @@
+import { mirrorContractDeleted, mirrorContractorPayment } from "@/lib/services/money/mirror";
 import { withRequestId } from "@/lib/services/money/requestLog";
 import { Contractor } from "@/lib/models/Xsite/Contractor";
 import { projectAccessError, recordAccessError, scopeAccessError } from "@/lib/auth/session";
@@ -494,6 +495,18 @@ const patchContractor = async (req: NextRequest) => {
       contractor = saved;
       console.log(`✅ Recorded payment of ₹${amount} for contractor ${contractor._id}. Total Paid: ₹${contractor.totalPaid}`);
 
+      // The same payment as a PayeePayment (plan step 10)
+      await mirrorContractorPayment({
+        projectId: contractor.projectId,
+        staffId: contractor.staffId,
+        contractId: contractor._id,
+        paymentId: newPayment._id,
+        amount: Number(amount),
+        date: cleanPaymentDate,
+        note: cleanNotes,
+        userId: (session as { loginUserId?: string }).loginUserId,
+      });
+
       if (attribution.value) {
         const recordedPayment = newPayment;
         const staffModule = await import("@/lib/models/users/Staff");
@@ -650,6 +663,9 @@ export const DELETE = async (req: NextRequest) => {
 
     // Payments made on this contract stop counting toward the project's partnership
     await voidLedgerForSource("contractor", [contractorId], "Contract deleted");
+
+    // Its payments are reversed in the new money records (plan step 10)
+    await mirrorContractDeleted(projectId, contractorId, (session as { loginUserId?: string }).loginUserId);
 
     // Its promise closes with it, so no reminder goes out for a deleted contract (Step 5)
     try {

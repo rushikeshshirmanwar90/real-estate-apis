@@ -1,3 +1,4 @@
+import { mirrorPayment } from "@/lib/services/money/mirror";
 import { Types, type Model } from "mongoose";
 import * as clientModels from "@/lib/models/super-admin/Client";
 import * as projectModels from "@/lib/models/Project";
@@ -363,6 +364,8 @@ export interface RecordPaymentInput {
   byName: string;
   /** The builder's request (no longer needed: the site material is updated directly) */
   req?: Request;
+  /** The app's requestId, so the copy in the new money records is saved once too */
+  requestId?: string;
 }
 
 export async function recordSupplierPayment(input: RecordPaymentInput): Promise<
@@ -449,6 +452,17 @@ export async function recordSupplierPayment(input: RecordPaymentInput): Promise<
             break;
           }
           applied.push({ orderId: p.id, orderNo: x.o.orderNo, amount: p.amount });
+
+          // The same payment as a PayeePayment on the order's bills (plan step 10)
+          await mirrorPayment({
+            clientId: input.clientId,
+            orderId: p.id,
+            amountPaise: p.amount,
+            method,
+            note,
+            userId: input.byUserId,
+            requestId: input.requestId,
+          });
 
           // A fully paid order closes the promises on its batches (Step 5), even
           // when the copy below can't reach a batch that is gone from the site

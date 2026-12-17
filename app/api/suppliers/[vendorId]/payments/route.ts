@@ -34,6 +34,7 @@ async function postSupplierPayment(req: NextRequest, { params }: { params: Promi
       method: body.method,
       note: body.note,
       orderId: body.orderId,
+      requestId: typeof body.requestId === "string" ? body.requestId : undefined,
       byUserId: session.loginUserId,
       byName: await accountName(session),
       req,

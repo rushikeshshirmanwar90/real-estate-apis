@@ -320,6 +320,15 @@ export interface RecordPaymentInput {
   /** Partner or pool: needed when the site has a partnership */
   paidBy?: unknown;
   requestId?: string;
+  /**
+   * Set only by the mirror (mirror.ts), which copies a payment the old routes have
+   * already saved, checked and written to the partner account. A mirrored payment
+   * writes no partner account line and has no partnership rule: doing it again
+   * would count the money twice.
+   */
+  mirror?: boolean;
+  /** Mirror only: settle no bill (money paid ahead of any bill, such as a contract payment) */
+  skipBills?: boolean;
   actor: MoneyActor;
 }
 
@@ -376,6 +385,7 @@ async function planAllocations(
   session: ClientSession
 ): Promise<PaymentPlan[]> {
   const { clientId, payeeId } = input;
+  if (input.skipBills) return [];
   if (input.allocations && input.allocations.length > 0) {
     const ids = input.allocations.map((a) => toId(a.billId, "Bill"));
     if (new Set(ids.map(String)).size !== ids.length) throw new MoneyError(400, "A bill is picked twice.");
@@ -449,12 +459,14 @@ async function writePayment(
   requireCanPay(actor, projectIds);
 
   // A partnership site: one site only, and who paid must be clear
-  const partnerships = await Partnership.find({
-    projectId: { $in: projectIds.map((p) => new Types.ObjectId(p)) },
-    status: "active",
-  })
-    .session(session)
-    .lean();
+  const partnerships = input.mirror
+    ? []
+    : await Partnership.find({
+        projectId: { $in: projectIds.map((p) => new Types.ObjectId(p)) },
+        status: "active",
+      })
+        .session(session)
+        .lean();
   let attribution: Awaited<ReturnType<typeof resolvePaymentAttribution>> | null = null;
   if (partnerships.length > 0) {
     if (projectIds.length > 1) {
