@@ -35,7 +35,7 @@ const isStaff = (session: Session): session is Extract<Session, { kind: "user" }
   session.kind === "user" && session.userType === "staff" && !!session.userId;
 
 /** A staff member's permissions, [] when there is no such staff member */
-const staffPermissions = async (staffId: string): Promise<string[]> => {
+export const staffPermissions = async (staffId: string): Promise<string[]> => {
   if (!Types.ObjectId.isValid(staffId)) return [];
   const staff = (await Staff.findById(staffId).select("permissions").lean()) as { permissions?: string[] } | null;
   return staff?.permissions ?? [];

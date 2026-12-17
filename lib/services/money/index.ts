@@ -45,6 +45,8 @@ export interface MoneyActor {
   siteIds?: string[];
   /** The actor's own staff id: nobody pays their own contract */
   staffId?: string;
+  /** Staff with `manageContractors` (D4): may pay contractors, never vendors */
+  manageContractors?: boolean;
 }
 
 const isAdmin = (actor: MoneyActor) => actor.role === "owner" || actor.role === "admin";
@@ -358,7 +360,9 @@ async function findByRequestId(clientId: Types.ObjectId, requestId: string | und
  */
 export async function recordPayment(input: RecordPaymentInput): Promise<RecordPaymentResult> {
   const { actor } = input;
-  if (!isAdmin(actor) && actor.role !== "partner") throw new MoneyError(403, "You are not allowed to record payments here.");
+  if (!isAdmin(actor) && actor.role !== "partner" && !actor.manageContractors) {
+    throw new MoneyError(403, "You are not allowed to record payments here.");
+  }
   const clientId = toId(input.clientId, "Company");
   const payeeId = toId(input.payeeId, "Payee");
   const amount = wholePaise(input.amount, "The payment amount");
@@ -456,7 +460,8 @@ async function writePayment(
 
   const projectIds = [...new Set([...plan.map((p) => String(p.bill.projectId)), ...(advanceProjectId ? [String(advanceProjectId)] : [])])];
   if (projectIds.length === 0) throw new MoneyError(400, "There is no bill to pay and no advance asked for.");
-  requireCanPay(actor, projectIds);
+  // Staff with manageContractors pay contractors on any site, nobody else's payees (D4)
+  if (!(actor.manageContractors && payee.type === "contractor")) requireCanPay(actor, projectIds);
 
   // A partnership site: one site only, and who paid must be clear
   const partnerships = input.mirror
@@ -710,6 +715,10 @@ export async function balances(input: {
   clientId: string | Types.ObjectId;
   projectId?: string | Types.ObjectId;
   payeeId?: string | Types.ObjectId;
+  /** Only these sites (a partner's) */
+  projectIds?: Array<string | Types.ObjectId>;
+  /** Only these payees (one type, or a contractor's own) */
+  payeeIds?: Array<string | Types.ObjectId>;
 }): Promise<{ total: MoneyTotals; byPayee: Array<MoneyTotals & { payeeId: string }> }> {
   const clientId = toId(input.clientId, "Company");
   await connect();
@@ -719,9 +728,23 @@ export async function balances(input: {
     billMatch.projectId = toId(input.projectId, "Site");
     payMatch.advanceProjectId = billMatch.projectId;
   }
+  if (input.projectIds) {
+    const sites = input.projectIds.map((p) => toId(p, "Site"));
+    const one = billMatch.projectId as Types.ObjectId | undefined;
+    const list = one ? sites.filter((x) => x.equals(one)) : sites;
+    billMatch.projectId = { $in: list };
+    payMatch.advanceProjectId = { $in: list };
+  }
   if (input.payeeId) {
     billMatch.payeeId = toId(input.payeeId, "Payee");
     payMatch.payeeId = billMatch.payeeId;
+  }
+  if (input.payeeIds) {
+    const ids = input.payeeIds.map((p) => toId(p, "Payee"));
+    const one = billMatch.payeeId as Types.ObjectId | undefined;
+    const list = one ? ids.filter((x) => x.equals(one)) : ids;
+    billMatch.payeeId = { $in: list };
+    payMatch.payeeId = { $in: list };
   }
   const counted = { $in: ["$status", ["open", "paid"]] };
   const sumIf = (cond: unknown, value: unknown) => ({ $sum: { $cond: [cond, value, 0] } });
