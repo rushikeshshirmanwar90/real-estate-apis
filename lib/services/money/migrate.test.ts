@@ -7,6 +7,7 @@ import mongoose, { Types } from "mongoose";
 import { Bill } from "@/lib/models/Xsite/Bill";
 import { Payee } from "@/lib/models/Xsite/Payee";
 import { PayeePayment } from "@/lib/models/Xsite/PayeePayment";
+import * as moneyService from "./index";
 import { balances } from "./index";
 import { findBillMismatches } from "./check";
 import { mirrorPurchase } from "./mirror";
@@ -203,10 +204,9 @@ describe("applying it", () => {
   });
 
   it("a run that stopped halfway is finished by the next run, with no payment lost or counted twice", async () => {
-    const money = jest.requireActual("./index");
-    const real = money.recordPayment;
+    const real = moneyService.recordPayment;
     let calls = 0;
-    const spy = jest.spyOn(require("./index"), "recordPayment").mockImplementation(async (...args: unknown[]) => {
+    const spy = jest.spyOn(moneyService, "recordPayment").mockImplementation(async (...args) => {
       if (++calls === 2) throw new Error("server stopped");
       return real(...args);
     });
