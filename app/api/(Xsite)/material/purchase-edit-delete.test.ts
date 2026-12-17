@@ -146,6 +146,41 @@ describe("POST /api/material: one item of a purchase fails", () => {
   });
 });
 
+describe("POST /api/material: the paid amount must match the payment status (Step 4, problem 8)", () => {
+  const promised = { commitmentDate: "2026-12-30" };
+  it.each([
+    ["'full' with ₹0", { paymentStatus: "full", amountPaid: 0 }],
+    ["'full' with no amount", { paymentStatus: "full" }],
+    ["'full' below the cost", { paymentStatus: "full", amountPaid: 17000 }],
+    ["'partial' at the cost", { paymentStatus: "partial", amountPaid: 17500, ...promised }],
+    ["'partial' above the cost", { paymentStatus: "partial", amountPaid: 20000, ...promised }],
+    ["a paid amount above the cost", { paymentStatus: "unpaid", amountPaid: 20000, ...promised }],
+    ["a negative paid amount", { paymentStatus: "unpaid", amountPaid: -5, ...promised }],
+  ])("refuses %s, and saves nothing", async (_label, payment) => {
+    await seedProject(SITE_A);
+    const res = await purchase(payment);
+    expect(res.body.results?.[0]?.success ?? res.body.success).toBe(false);
+    expect(await cementBatches()).toHaveLength(0);
+  });
+
+  it.each([
+    ["'full' with the cost", { paymentStatus: "full", amountPaid: 17500 }, "full"],
+    ["'partial' below the cost", { paymentStatus: "partial", amountPaid: 5000, ...promised }, "partial"],
+    ["'unpaid' with ₹0", { paymentStatus: "unpaid", amountPaid: 0, ...promised }, "unpaid"],
+  ])("accepts %s", async (_label, payment, status) => {
+    await seedProject(SITE_A);
+    const res = await purchase(payment);
+    expect(res.status).toBeLessThan(300);
+    expect(await cementBatches()).toEqual([expect.objectContaining({ paymentStatus: status })]);
+  });
+
+  it("still accepts a purchase with no payment details, as old apps send", async () => {
+    await seedProject(SITE_A);
+    expect((await purchase()).status).toBeLessThan(300);
+    expect(await cementBatches()).toHaveLength(1);
+  });
+});
+
 describe("PATCH /api/material: editing an unused purchase", () => {
   it("works out the payment status again (full, partial or unpaid)", async () => {
     await seedProject(SITE_A, { batches: [shree({ paymentStatus: "full", amountPaid: 35000 })], spent: 35000 });
@@ -209,6 +244,24 @@ describe("DELETE /api/material", () => {
   it("refuses while money is due and some stock was moved (rule F)", async () => {
     await seedProject(SITE_A, { batches: [shree({ qnt: 60, totalCost: 21000, billAmount: 35000 })], spent: 21000 });
     expect((await deleteCement()).status).toBe(409);
+  });
+
+  it("closes the batch's open promise (Step 5, problem 11)", async () => {
+    await seedProject(SITE_A, { batches: [shree()], spent: 35000 });
+    await mongoose.connection.collection("paymentcommitments").insertOne({
+      entityType: "material", entityId: new Types.ObjectId(CEMENT), status: "reminded", amountDue: 35000, totalCost: 35000,
+    });
+    expect((await deleteCement()).status).toBe(200);
+    expect(await mongoose.connection.collection("paymentcommitments").findOne({})).toMatchObject({ status: "resolved", resolvedReason: "deleted" });
+  });
+
+  it("a refused delete leaves the promise open", async () => {
+    await seedProject(SITE_A, { batches: [shree({ qnt: 40, totalCost: 35000 })], spent: 35000 });
+    await mongoose.connection.collection("paymentcommitments").insertOne({
+      entityType: "material", entityId: new Types.ObjectId(CEMENT), status: "pending", amountDue: 35000, totalCost: 35000,
+    });
+    expect((await deleteCement()).status).toBe(409);
+    expect(await mongoose.connection.collection("paymentcommitments").findOne({})).toMatchObject({ status: "pending" });
   });
 
   it("lowers spent only by what is left (quantity × rate) once some was used and it is paid", async () => {

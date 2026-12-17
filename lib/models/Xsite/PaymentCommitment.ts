@@ -119,6 +119,12 @@ const PaymentCommitmentSchema = new Schema(
       default: null,
     },
 
+    // "Due today" sent on the promised day (Step 5)
+    dueTodaySentAt: {
+      type: Date,
+      default: null,
+    },
+
     resolvedAt: {
       type: Date,
       default: null,
@@ -126,7 +132,8 @@ const PaymentCommitmentSchema = new Schema(
 
     resolvedReason: {
       type: String,
-      enum: ["paid_full", "manually_cleared"],
+      // deleted: its batch or contract was deleted (Step 5)
+      enum: ["paid_full", "manually_cleared", "deleted"],
       required: false,
     },
 
@@ -152,6 +159,8 @@ PaymentCommitmentSchema.index({ status: 1, commitmentDate: 1 });
 // Dashboard/listing joins.
 PaymentCommitmentSchema.index({ clientId: 1, status: 1 });
 
+export type ResolvedReason = "paid_full" | "manually_cleared" | "deleted";
+
 export interface PaymentCommitmentDoc {
   _id: Types.ObjectId;
   clientId: Types.ObjectId;
@@ -167,8 +176,9 @@ export interface PaymentCommitmentDoc {
   status: "pending" | "reminded" | "overdue" | "resolved";
   reminderSentAt: Date | null;
   overdueNotifiedAt: Date | null;
+  dueTodaySentAt?: Date | null;
   resolvedAt: Date | null;
-  resolvedReason?: "paid_full" | "manually_cleared";
+  resolvedReason?: ResolvedReason;
   history: { commitmentDate: Date; amountDueAtTime?: number; missedAt: Date }[];
   createdBy?: { userId?: string; fullName?: string; userType?: string };
   createdAt: Date;

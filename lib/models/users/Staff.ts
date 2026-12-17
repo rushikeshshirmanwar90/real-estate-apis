@@ -10,6 +10,9 @@ export const STAFF_PERMISSIONS = [
   "generateReport",
   // Place material orders without an admin's approval (vendor plan step 24)
   "placeOrders",
+  // Assign, change and pay contractors (payments plan D4). Off by default; only
+  // the owner or an admin can give it. Never covers the staff member's own contract.
+  "manageContractors",
 ];
 
 const ClientAssignmentSchema = new Schema(

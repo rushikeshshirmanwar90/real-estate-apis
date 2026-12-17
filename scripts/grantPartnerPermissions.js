@@ -12,7 +12,9 @@
 require('dotenv').config();
 const mongoose = require("mongoose");
 
-// Keep in step with STAFF_PERMISSIONS in lib/models/users/Staff.ts
+// Keep in step with STAFF_PERMISSIONS in lib/models/users/Staff.ts, except
+// manageContractors: it is never given to partners (only the owner or an admin
+// gives it, payments plan D4); partners manage contracts on their own site anyway.
 const STAFF_PERMISSIONS = [
   "addMaterial",
   "addMaterialUsage",

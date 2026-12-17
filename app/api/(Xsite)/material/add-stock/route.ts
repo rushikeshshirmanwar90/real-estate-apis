@@ -28,6 +28,7 @@ import {
     isUsedUp,
     movedMessage,
     paymentStatusFor,
+    paymentEntryError,
     retryOnConflict,
     type StoredBatch,
     type StoredProject,
@@ -291,6 +292,16 @@ export async function POST(request: NextRequest) {
                 const incomingVendor = (contractor_name || '').trim().toLowerCase();
                 const existingVendor = (material.contractor_name || '').trim().toLowerCase();
                 const isDifferentVendor = incomingVendor !== '' && incomingVendor !== existingVendor;
+
+                // Step 4: the amount paid must match the payment status, for the cost of what is added
+                const paymentRefused = paymentEntryError(
+                    paymentStatus,
+                    amountPaid,
+                    quantity * (hasNewCost ? perUnitCost : oldPerUnitCost)
+                );
+                if (paymentRefused) {
+                    return refuse(paymentRefused, 400);
+                }
 
                 if (isDifferentCost || isDifferentVendor) {
                     // ✅ CREATE NEW MATERIAL ENTRY with different cost and/or vendor

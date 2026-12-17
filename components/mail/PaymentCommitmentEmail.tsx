@@ -14,6 +14,8 @@ import * as React from "react";
 
 interface PaymentCommitmentEmailProps {
   type: "reminder" | "overdue";
+  /** For a reminder: "Payment due today", "due tomorrow" or "due in 2 days" */
+  heading?: string;
   projectName: string;
   entityLabel: string;
   vendorName?: string;
@@ -29,6 +31,7 @@ const formatAmount = (amount: number) =>
 
 export const PaymentCommitmentEmail = ({
   type,
+  heading: reminderHeading,
   projectName,
   entityLabel,
   vendorName,
@@ -36,7 +39,7 @@ export const PaymentCommitmentEmail = ({
   commitmentDateLabel,
 }: PaymentCommitmentEmailProps) => {
   const isOverdue = type === "overdue";
-  const heading = isOverdue ? "Payment overdue" : "Payment due in 2 days";
+  const heading = isOverdue ? "Payment overdue" : reminderHeading || "Payment due in 2 days";
   const who = vendorName ? `${entityLabel} (${vendorName})` : entityLabel;
 
   return (

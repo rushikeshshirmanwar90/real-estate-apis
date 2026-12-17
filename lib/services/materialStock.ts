@@ -63,6 +63,29 @@ export const dueOf = (m: StockBatch): number => {
 export const paymentStatusFor = (bill: number, paid: number): PaymentStatus =>
   bill > 0 && paid >= bill - MONEY_SLACK ? "full" : paid > 0 ? "partial" : "unpaid";
 
+/**
+ * Step 4, problem 8: the amount paid on a new purchase must match the payment
+ * status sent with it. Returns the message to refuse it with, or null.
+ * - "full" only with the whole cost
+ * - "partial" only below the cost
+ * - never below 0 or above the cost (paying ahead is only for advances, P6)
+ * A purchase with no payment details is not checked, as old apps send it.
+ */
+export const paymentEntryError = (status: unknown, amountPaid: unknown, cost: number): string | null => {
+  if (status === undefined && amountPaid === undefined) return null;
+  const paid = amountPaid === undefined || amountPaid === null || amountPaid === "" ? 0 : Number(amountPaid);
+  if (!Number.isFinite(paid) || paid < 0) return "amountPaid must be 0 or more";
+  const costLabel = `₹${(Math.round(cost * 100) / 100).toLocaleString("en-IN")}`;
+  if (paid > cost + MONEY_SLACK) return `The amount paid is more than the cost (${costLabel})`;
+  if (status === "full" && paid < cost - MONEY_SLACK) {
+    return `A full payment must be the whole cost (${costLabel}). Choose "partial" for less.`;
+  }
+  if (status === "partial" && cost > 0 && paid >= cost - MONEY_SLACK) {
+    return `A partial payment must be less than the cost (${costLabel}). Choose "full" for the whole cost.`;
+  }
+  return null;
+};
+
 export const isUsedUp = (m: StockBatch): boolean => (Number(m.qnt) || 0) <= 0;
 
 /** Rule B: stock moved out of (billAmount > 0) or into (billAmount 0) this batch */

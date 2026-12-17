@@ -132,3 +132,30 @@ it("a payment from the shop's account page reaches the used-up batch too, once",
   expect(order.payment).toMatchObject({ amountPaid: 350000, status: "paid" });
   expect(order.payment.history).toHaveLength(1);
 });
+
+it("a fully paid order closes the promises on its batches, even when the site copy can't reach them (Step 5)", async () => {
+  const batch = await batchFromOrder();
+  const commitments = mongoose.connection.collection("paymentcommitments");
+  expect(await commitments.findOne({ entityId: batch._id })).toMatchObject({ status: "pending" });
+  // Old data: the batch was lost from the site (problem 1), so the copy can't close its promise
+  await mongoose.connection.collection("projects").updateOne(
+    { _id: new Types.ObjectId(SITE_A) },
+    { $pull: { MaterialAvailable: { _id: batch._id } } } as any
+  );
+
+  const result = await recordSupplierPayment({
+    clientId: COMPANY, vendorId: VENDOR, amount: 3500, method: "upi", byName: "Owner", req: builderRequest(),
+  });
+  expect(result).toMatchObject({ ok: true });
+  expect(await commitments.findOne({ entityId: batch._id })).toMatchObject({ status: "resolved", resolvedReason: "paid_full" });
+});
+
+it("a part payment on the order leaves its promises open", async () => {
+  const batch = await batchFromOrder();
+  await mongoose.connection.collection("projects").updateOne(
+    { _id: new Types.ObjectId(SITE_A) },
+    { $pull: { MaterialAvailable: { _id: batch._id } } } as any
+  );
+  await recordSupplierPayment({ clientId: COMPANY, vendorId: VENDOR, amount: 1000, method: "upi", byName: "Owner", req: builderRequest() });
+  expect(await mongoose.connection.collection("paymentcommitments").findOne({ entityId: batch._id })).toMatchObject({ status: "pending" });
+});

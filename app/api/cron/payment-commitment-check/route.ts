@@ -5,27 +5,11 @@ import { logger } from "@/lib/utils/logger";
 import { PaymentCommitment } from "@/lib/models/Xsite/PaymentCommitment";
 import {
   sendCommitmentReminder,
+  sendCommitmentDueToday,
   sendCommitmentOverdue,
 } from "@/lib/services/paymentCommitmentNotifier";
+import { commitmentStep } from "@/lib/services/paymentCommitmentService";
 import { syncAllOrdersWithSite } from "@/lib/services/orderSiteSync";
-
-// Payments are tracked in IST; comparing calendar dates in that zone keeps
-// "2 days before" and "overdue" stable regardless of the server's own TZ
-// (Vercel functions run in UTC).
-const TIME_ZONE = "Asia/Kolkata";
-
-const toDateOnlyUTC = (date: Date): number => {
-  const dateOnly = new Intl.DateTimeFormat("en-CA", {
-    timeZone: TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-  return Date.parse(`${dateOnly}T00:00:00Z`);
-};
-
-const daysUntil = (commitmentDate: Date, now: Date): number =>
-  Math.round((toDateOnlyUTC(commitmentDate) - toDateOnlyUTC(now)) / 86_400_000);
 
 const runCheck = async () => {
   await connect();
@@ -47,29 +31,37 @@ const runCheck = async () => {
 
   let remindersSent = 0;
   let overdueSent = 0;
+  let dueTodaySent = 0;
   const errors: { commitmentId: string; error: string }[] = [];
 
   for (const commitment of commitments) {
     try {
-      const days = daysUntil(commitment.commitmentDate, now);
+      // Step 5: a reminder when 2 days or less are left, "due today" on the
+      // day, overdue only from the next day; each once per promised date.
+      // The marker is saved only if nobody sent it at the same moment.
+      const step = commitmentStep(commitment, now);
+      if (!step) continue;
+      const marker = step === "overdue" ? "overdueNotifiedAt" : step === "due_today" ? "dueTodaySentAt" : "reminderSentAt";
+      const claimed = await PaymentCommitment.findOneAndUpdate(
+        {
+          _id: commitment._id,
+          status: { $in: ["pending", "reminded"] },
+          commitmentDate: commitment.commitmentDate,
+          [marker]: null,
+        },
+        { $set: { [marker]: now, status: step === "overdue" ? "overdue" : "reminded" } },
+        { new: true }
+      ).lean();
+      if (!claimed) continue;
 
-      // Overdue takes priority — a commitment that's both 2-days-out and
-      // somehow already past (clock skew, backfilled date) should just be
-      // treated as overdue, not double-notified.
-      if (days <= 0 && !commitment.overdueNotifiedAt) {
-        commitment.status = "overdue";
-        commitment.overdueNotifiedAt = now;
-        await commitment.save();
-        await sendCommitmentOverdue(commitment.toObject());
+      if (step === "overdue") {
+        await sendCommitmentOverdue(claimed as never);
         overdueSent++;
-        continue;
-      }
-
-      if (days === 2 && !commitment.reminderSentAt) {
-        commitment.status = "reminded";
-        commitment.reminderSentAt = now;
-        await commitment.save();
-        await sendCommitmentReminder(commitment.toObject());
+      } else if (step === "due_today") {
+        await sendCommitmentDueToday(claimed as never);
+        dueTodaySent++;
+      } else {
+        await sendCommitmentReminder(claimed as never);
         remindersSent++;
       }
     } catch (error) {
@@ -85,12 +77,13 @@ const runCheck = async () => {
     orderSync,
     scanned: commitments.length,
     remindersSent,
+    dueTodaySent,
     overdueSent,
     errors,
     timestamp: now.toISOString(),
   };
   logger.info(
-    `payment-commitment-check completed: scanned ${commitments.length}, ${remindersSent} reminders, ${overdueSent} overdue, ${errors.length} errors`
+    `payment-commitment-check completed: scanned ${commitments.length}, ${remindersSent} reminders, ${dueTodaySent} due today, ${overdueSent} overdue, ${errors.length} errors`
   );
   return summary;
 };

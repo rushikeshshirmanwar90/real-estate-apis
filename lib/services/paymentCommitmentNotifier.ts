@@ -11,6 +11,7 @@ import {
 import { getActiveStaffPartnersForProject } from "@/lib/services/partnershipService";
 import { PaymentCommitmentDoc } from "@/lib/models/Xsite/PaymentCommitment";
 import { logger } from "@/lib/utils/logger";
+import { daysUntil } from "@/lib/services/paymentCommitmentService";
 
 const formatAmount = (amount: number) =>
   `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -31,7 +32,8 @@ const formatDate = (date: Date) =>
  */
 const notify = async (
   commitment: PaymentCommitmentDoc,
-  kind: "reminder" | "overdue"
+  kind: "reminder" | "overdue",
+  dueLabel = "due in 2 days"
 ): Promise<void> => {
   await connect();
 
@@ -42,7 +44,7 @@ const notify = async (
     : commitment.entityLabel;
 
   const title =
-    kind === "overdue" ? "Payment overdue — action needed" : "Payment due in 2 days";
+    kind === "overdue" ? "Payment overdue — action needed" : `Payment ${dueLabel}`;
   const body =
     kind === "overdue"
       ? `${formatAmount(commitment.amountDue)} to ${who} was due ${commitmentDateLabel} and is still unpaid. Tap to set a new date.`
@@ -119,6 +121,7 @@ const notify = async (
     const html = await render(
       PaymentCommitmentEmail({
         type: kind,
+        heading: kind === "overdue" ? undefined : `Payment ${dueLabel}`,
         projectName: commitment.projectName,
         entityLabel: commitment.entityLabel,
         vendorName: commitment.vendorName,
@@ -138,8 +141,13 @@ const notify = async (
   }
 };
 
-export const sendCommitmentReminder = (commitment: PaymentCommitmentDoc) =>
-  notify(commitment, "reminder");
+/** Sent once when 2 days or less are left (Step 5): "in 2 days" or "tomorrow" */
+export const sendCommitmentReminder = (commitment: PaymentCommitmentDoc, now = new Date()) =>
+  notify(commitment, "reminder", daysUntil(commitment.commitmentDate, now) === 1 ? "due tomorrow" : "due in 2 days");
+
+/** Sent on the promised day. Old apps know only "reminder" and "overdue", so it goes as a reminder. */
+export const sendCommitmentDueToday = (commitment: PaymentCommitmentDoc) =>
+  notify(commitment, "reminder", "due today");
 
 export const sendCommitmentOverdue = (commitment: PaymentCommitmentDoc) =>
   notify(commitment, "overdue");

@@ -1,4 +1,5 @@
 import { projectAccessError } from "@/lib/auth/session";
+import { isOwnerOrAdmin } from "@/lib/auth/contractorAccess";
 import connect from "@/lib/db";
 import { Staff } from "@/lib/models/users/Staff";
 import { Projects } from "@/lib/models/Project";
@@ -51,6 +52,10 @@ export const PATCH = async (req: NextRequest) => {
     }
     const denied = await projectAccessError(session, projectId);
     if (denied) return denied;
+    // A staff member's monthly pay is set by the owner or an admin only (Step 4, problem 7)
+    if (!isOwnerOrAdmin(session)) {
+      return errorResponse("Only the owner or an admin can change monthly pay", 403);
+    }
     if (
       monthlyPayment === undefined ||
       monthlyPayment === null ||

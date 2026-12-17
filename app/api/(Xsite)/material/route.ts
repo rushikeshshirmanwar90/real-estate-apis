@@ -18,6 +18,7 @@ import { notifyMaterialActivityCreated } from "@/lib/services/notificationServic
 import {
   upsertCommitment,
   autoResolveCommitment,
+  resolveCommitments,
   refreshCommitmentAmountIfActive,
   findActiveCommitments,
 } from "@/lib/services/paymentCommitmentService";
@@ -39,6 +40,7 @@ import {
   MONEY_SLACK,
   movedMessage,
   paymentStatusFor,
+  paymentEntryError,
   retryOnConflict,
   type StoredBatch,
   type StoredProject,
@@ -654,6 +656,12 @@ export const POST = async (req: NextRequest) => {
 
         if (perUnitCost < 0) {
           results.push({ ...resultBase, error: "Per unit cost cannot be negative" });
+          continue;
+        }
+
+        const paymentRefused = paymentEntryError(paymentStatus, amountPaid, totalCost);
+        if (paymentRefused) {
+          results.push({ ...resultBase, error: paymentRefused });
           continue;
         }
 
@@ -1442,6 +1450,13 @@ export const DELETE = async (req: NextRequest) => {
 
     // The batch is gone, so its payments stop counting toward the partnership
     await voidLedgerForSource("material", [materialId], "Material batch deleted");
+
+    // Its promise closes with it, so no reminder goes out for a deleted purchase (Step 5)
+    try {
+      await resolveCommitments("material", [materialId], "deleted");
+    } catch (error) {
+      console.error("Closing the promise of a deleted batch failed (non-fatal):", error);
+    }
 
     // Invalidate cache for this project (DELETE method)
     await invalidateCachePattern(`material:${projectId}:*`);

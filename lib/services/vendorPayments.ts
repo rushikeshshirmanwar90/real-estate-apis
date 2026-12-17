@@ -18,6 +18,7 @@ import { PushNotificationService } from "@/lib/services/pushNotificationService"
 import { OrderBusyError } from "@/lib/services/orderLock";
 import { syncOrderWithSite, unmatchedWarning, withOrderLocks } from "@/lib/services/orderSiteSync";
 import { logger } from "@/lib/utils/logger";
+import { resolveCommitments } from "@/lib/services/paymentCommitmentService";
 
 // What a builder company owes each shop, and recording payments to it.
 //
@@ -448,6 +449,16 @@ export async function recordSupplierPayment(input: RecordPaymentInput): Promise<
             break;
           }
           applied.push({ orderId: p.id, orderNo: x.o.orderNo, amount: p.amount });
+
+          // A fully paid order closes the promises on its batches (Step 5), even
+          // when the copy below can't reach a batch that is gone from the site
+          if (status === "paid") {
+            try {
+              await resolveCommitments("material", ((updated as { materialBatchIds?: unknown[] }).materialBatchIds ?? []).map(String), "paid_full");
+            } catch (promiseError) {
+              logger.error("Closing the promises of a paid order failed", { orderId: p.id, error: String(promiseError) });
+            }
+          }
 
           // The copy to the order's site batches (R3 point 7). It retries its own
           // writes; anything still wrong is told to the user, not only logged.

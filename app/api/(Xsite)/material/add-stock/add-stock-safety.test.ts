@@ -100,3 +100,24 @@ it("never takes billAmount from the request (rule A)", async () => {
   const created = (await readProject(SITE_A)).MaterialAvailable.find((m: any) => m.contractor_name === "Patil Cement");
   expect(created.billAmount).toBeUndefined();
 });
+
+describe("the paid amount must match the payment status (Step 4, problem 8)", () => {
+  const promised = { commitmentDate: "2026-12-30" };
+  it.each([
+    ["'full' with ₹0", { paymentStatus: "full", amountPaid: 0 }],
+    ["'full' below the cost", { paymentStatus: "full", amountPaid: 10000 }],
+    ["'partial' at the cost", { paymentStatus: "partial", amountPaid: 17500, ...promised }],
+    ["a paid amount above the cost", { paymentStatus: "unpaid", amountPaid: 18000, ...promised }],
+  ])("refuses %s, and changes nothing", async (_label, payment) => {
+    await seedProject(SITE_A, { batches: [shree()] });
+    const res = await add(payment);
+    expect(res.status).toBe(400);
+    expect(await readBatch(SITE_A, CEMENT)).toMatchObject({ qnt: 100, amountPaid: 0 });
+  });
+
+  it("checks against the stored price when the request sends none", async () => {
+    await seedProject(SITE_A, { batches: [shree()] });
+    expect((await add({ perUnitCost: undefined, paymentStatus: "full", amountPaid: 17500 })).status).toBe(200);
+    expect(await readBatch(SITE_A, CEMENT)).toMatchObject({ qnt: 150, amountPaid: 17500 });
+  });
+});

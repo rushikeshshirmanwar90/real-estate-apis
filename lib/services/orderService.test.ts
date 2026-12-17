@@ -12,6 +12,11 @@ let mockBatchSeq = 0;
 
 jest.mock("@/lib/redis", () => ({ client: null, safeRedisOperation: async (_op: unknown, fallback: unknown) => fallback }));
 jest.mock("@/lib/db", () => ({ __esModule: true, default: jest.fn(async () => undefined) }));
+// Fake models here: closing promises on a paid order is tested in shopOrderUsedUp.test.ts
+jest.mock("@/lib/services/paymentCommitmentService", () => ({
+  ...jest.requireActual("@/lib/services/paymentCommitmentService"),
+  resolveCommitments: jest.fn(async () => undefined),
+}));
 jest.mock("@/lib/utils/logger", () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 jest.mock("@/lib/services/pushNotificationService", () => ({
   PushNotificationService: {

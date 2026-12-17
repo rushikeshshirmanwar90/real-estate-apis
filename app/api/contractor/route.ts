@@ -12,11 +12,13 @@ import {
 } from "@/lib/utils/redis-helpers";
 import { Types, Model, Document } from "mongoose";
 import { Partnership } from "@/lib/models/Xsite/Partnership";
+import { contractChangeError, contractViewer, namesOnly } from "@/lib/auth/contractorAccess";
 import {
   upsertCommitment,
   autoResolveCommitment,
   refreshCommitmentAmountIfActive,
   findActiveCommitments,
+  resolveCommitments,
 } from "@/lib/services/paymentCommitmentService";
 import {
   LedgerResult,
@@ -133,9 +135,15 @@ export const GET = async (req: NextRequest) => {
       "contractor",
       contractors.map((c: any) => c._id)
     );
-    const contractorsWithCommitment = contractors.map((c: any) => {
+    // Step 4 (D4): a contractor sees only his own contracts; other staff
+    // without access get names and work type, no amounts
+    const viewOf = await contractViewer(session);
+    const contractorsWithCommitment = contractors.flatMap((c: any) => {
       const obj = c.toObject();
-      return { ...obj, commitment: commitmentsById.get(String(c._id)) || null };
+      const view = viewOf(obj);
+      if (view === "hidden") return [];
+      if (view === "names") return [namesOnly(obj)];
+      return [{ ...obj, commitment: commitmentsById.get(String(c._id)) || null }];
     });
 
     if (staffId && contractorsWithCommitment.length > 0) {
@@ -191,6 +199,10 @@ export const POST = async (req: NextRequest) => {
     if (!project) {
       return errorResponse("Project not found", 404);
     }
+
+    // Step 4 (D4): who may assign contracts; never your own
+    const notAllowed = await contractChangeError(session, projectId, staffId);
+    if (notAllowed) return notAllowed;
 
     // Import Staff model dynamically
     const staffModule = await import("@/lib/models/users/Staff");
@@ -344,6 +356,10 @@ export const PATCH = async (req: NextRequest) => {
       return errorResponse("Contractor not found", 404);
     }
 
+    // Step 4 (D4): who may change or pay this contract; never your own
+    const notAllowed = await contractChangeError(session, contractor.projectId, contractor.staffId);
+    if (notAllowed) return notAllowed;
+
     let partnershipLedger: LedgerResult = { status: "skipped", count: 0 };
 
     if (action === "add_payment") {
@@ -402,8 +418,23 @@ export const PATCH = async (req: NextRequest) => {
         notes: cleanNotes,
         paymentDate: cleanPaymentDate,
       };
+      // Step 4 (problem 8, P6): never above the contract's balance unless it is
+      // marked as an advance. Checked in the update itself, in paise, so two
+      // payments at the same moment can't pass the balance together.
+      const toPaise = (v: unknown) => ({ $round: [{ $multiply: [v, 100] }, 0] });
+      const withinBalance =
+        paymentType === "advance"
+          ? {}
+          : {
+              $expr: {
+                $lte: [
+                  toPaise({ $add: [{ $sum: { $ifNull: ["$payments.amount", []] } }, newPayment.amount] }),
+                  toPaise({ $ifNull: ["$totalAmount", 0] }),
+                ],
+              },
+            };
       const saved = await ContractorModel.findOneAndUpdate(
-        { _id: contractor._id },
+        { _id: contractor._id, ...withinBalance },
         [
           { $set: { payments: { $concatArrays: [{ $ifNull: ["$payments", []] }, [{ $literal: newPayment }]] } } },
           {
@@ -417,7 +448,16 @@ export const PATCH = async (req: NextRequest) => {
         { new: true }
       );
       if (!saved) {
-        return errorResponse("Contractor not found", 404);
+        const now = (await ContractorModel.findById(contractor._id).select("totalAmount payments").lean()) as
+          | { totalAmount?: number; payments?: { amount?: number }[] }
+          | null;
+        if (!now) return errorResponse("Contractor not found", 404);
+        const paidSoFar = (now.payments ?? []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+        const balance = Math.max(0, Math.round(((Number(now.totalAmount) || 0) - paidSoFar) * 100) / 100);
+        return errorResponse(
+          `This is more than the balance of ₹${balance.toLocaleString("en-IN")}. Mark it as an advance to pay more.`,
+          400
+        );
       }
       contractor = saved;
       console.log(`✅ Recorded payment of ₹${amount} for contractor ${contractor._id}. Total Paid: ₹${contractor.totalPaid}`);
@@ -562,6 +602,10 @@ export const DELETE = async (req: NextRequest) => {
       return errorResponse("Contractor not found", 404);
     }
 
+    // Step 4 (D4): who may delete this contract; never your own
+    const notAllowed = await contractChangeError(session, contractor.projectId, contractor.staffId);
+    if (notAllowed) return notAllowed;
+
     const projectId = contractor.projectId.toString();
     const staffId = contractor.staffId.toString();
 
@@ -571,6 +615,13 @@ export const DELETE = async (req: NextRequest) => {
 
     // Payments made on this contract stop counting toward the project's partnership
     await voidLedgerForSource("contractor", [contractorId], "Contract deleted");
+
+    // Its promise closes with it, so no reminder goes out for a deleted contract (Step 5)
+    try {
+      await resolveCommitments("contractor", [contractorId], "deleted");
+    } catch (promiseError) {
+      console.error("Closing the promise of a deleted contract failed (non-fatal):", promiseError);
+    }
 
     // Automatically remove staff from project assignment when contractor record is deleted
     try {
