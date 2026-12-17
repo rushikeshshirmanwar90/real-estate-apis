@@ -1,3 +1,4 @@
+import { withRequestId } from "@/lib/services/money/requestLog";
 import { checkValidClient, type Session } from "@/lib/auth";
 import { orderLabel, orderOfBatch } from "@/lib/services/orderBatches";
 import { authErrorResponse, clientAccessError } from "@/lib/auth/session";
@@ -80,7 +81,7 @@ const mergeBillImages = (existing: BillImage[] = [], incoming: BillImage[] = [])
   return Array.from(byUrl.values());
 };
 
-export async function POST(request: NextRequest) {
+async function postAddStock(request: NextRequest) {
   let session: Session;
   try {
     session = await checkValidClient(request, ["user", "superadmin"]);
@@ -699,3 +700,6 @@ export async function POST(request: NextRequest) {
         );
     }
 }
+
+// A request sent twice (same requestId) is done once; the second answer repeats the first (plan step 9)
+export const POST = withRequestId("material/add-stock", postAddStock);

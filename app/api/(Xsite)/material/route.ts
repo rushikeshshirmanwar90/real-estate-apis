@@ -1,3 +1,4 @@
+import { withRequestId } from "@/lib/services/money/requestLog";
 import { clientAccessError, projectAccessError, scopeAccessError } from "@/lib/auth/session";
 import { orderLabel, orderOfBatch, ordersOfBatches, receivingOrderId } from "@/lib/services/orderBatches";
 import connect from "@/lib/db";
@@ -489,7 +490,7 @@ export const GET = async (req: NextRequest) => {
 };
 
 // ─── POST: Add or merge materials ────────────────────────────────────────────
-export const POST = async (req: NextRequest) => {
+const postMaterial = async (req: NextRequest) => {
   // Bearer token authentication
   let session: Session;
   try {
@@ -559,8 +560,8 @@ export const POST = async (req: NextRequest) => {
       // Each item is saved on its own. An unexpected error on one item (a
       // database error, say) is answered for that item only, so the items
       // already saved keep their activity and the user knows not to add them
-      // again. Full protection against re-sent requests comes with requestId
-      // (Steps 9 and 15).
+      // again. A request re-sent with the same requestId is answered from the
+      // first one (withRequestId, at the end of this file).
       const resultsBefore = results.length;
       let itemWritten = false;
       try {
@@ -1493,3 +1494,6 @@ export const DELETE = async (req: NextRequest) => {
     );
   }
 };
+
+// A request sent twice (same requestId) is done once; the second answer repeats the first (plan step 9)
+export const POST = withRequestId("material", postMaterial);

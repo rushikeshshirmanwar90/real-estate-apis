@@ -1,3 +1,4 @@
+import { withRequestId } from "@/lib/services/money/requestLog";
 import { Contractor } from "@/lib/models/Xsite/Contractor";
 import { projectAccessError, recordAccessError, scopeAccessError } from "@/lib/auth/session";
 import { NextRequest, NextResponse } from "next/server";
@@ -352,7 +353,7 @@ const PAYMENT_TYPES = ["daily", "weekly", "monthly", "advance", "final"];
 const MAX_NOTES_LENGTH = 1000;
 
 // PATCH - Record payouts or update contractor status
-export const PATCH = async (req: NextRequest) => {
+const patchContractor = async (req: NextRequest) => {
   let session: Session;
   try {
     session = await checkValidClient(req, ["user", "superadmin"]);
@@ -739,3 +740,6 @@ export const DELETE = async (req: NextRequest) => {
 };
 
 
+
+// A request sent twice (same requestId) is done once; the second answer repeats the first (plan step 9)
+export const PATCH = withRequestId("contractor", patchContractor);

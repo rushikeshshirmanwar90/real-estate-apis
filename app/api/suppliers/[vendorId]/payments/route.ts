@@ -1,3 +1,4 @@
+import { withRequestId } from "@/lib/services/money/requestLog";
 import { NextRequest } from "next/server";
 import connect from "@/lib/db";
 import { requireCompany, serviceErrorResponse } from "@/lib/auth/builderSession";
@@ -14,7 +15,7 @@ import { logger } from "@/lib/utils/logger";
  * unpaid orders first. Also updates the project's material batches (cost reports,
  * payment reminders) and tells the shop. Owner and admins only.
  */
-export async function POST(req: NextRequest, { params }: { params: Promise<{ vendorId: string }> }) {
+async function postSupplierPayment(req: NextRequest, { params }: { params: Promise<{ vendorId: string }> }) {
   const { vendorId } = await params;
   const body = await readJsonObject(req);
   if (!body) return errorResponse("Send the payment as a JSON object", 400);
@@ -47,3 +48,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ven
     return errorResponse("Failed to record the payment", 500, error);
   }
 }
+
+// A request sent twice (same requestId) is done once; the second answer repeats the first (plan step 9)
+export const POST = withRequestId("suppliers/payments", postSupplierPayment);

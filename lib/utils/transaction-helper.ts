@@ -87,3 +87,54 @@ export function withSession<T extends Record<string, any>>(
   }
   return options;
 }
+
+export class TransactionsUnavailableError extends Error {
+  constructor() {
+    super("This database does not support transactions, so the money was not saved.");
+    this.name = "TransactionsUnavailableError";
+  }
+}
+
+let transactionsSupported = false;
+
+/** True when the server is a replica set member or a mongos (both run transactions) */
+async function serverSupportsTransactions(forceCheck: boolean): Promise<boolean> {
+  if (transactionsSupported && !forceCheck) return true;
+  const admin = mongoose.connection.db?.admin();
+  if (!admin) return false;
+  try {
+    const hello = await admin.command({ hello: 1 });
+    const ok = Boolean(hello.setName) || hello.msg === "isdbgrid";
+    if (ok) transactionsSupported = true;
+    return ok;
+  } catch (error) {
+    logger.error("Could not check transaction support", error);
+    return false;
+  }
+}
+
+/**
+ * Runs money writes in one transaction: all saved, or none. Unlike
+ * withOptionalTransaction it never continues without a transaction: on a server
+ * that has none it stops with TransactionsUnavailableError before any write.
+ * The work may run again if the database asks for a retry (a write clash), so
+ * it must change nothing outside the session.
+ */
+export async function requireTransaction<T>(
+  operation: (session: mongoose.ClientSession) => Promise<T>,
+  options: { forceCheck?: boolean } = {}
+): Promise<T> {
+  if (!(await serverSupportsTransactions(Boolean(options.forceCheck)))) {
+    throw new TransactionsUnavailableError();
+  }
+  const session = await mongoose.startSession();
+  try {
+    let result: T;
+    await session.withTransaction(async () => {
+      result = await operation(session);
+    });
+    return result!;
+  } finally {
+    await session.endSession();
+  }
+}

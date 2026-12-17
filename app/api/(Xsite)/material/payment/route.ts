@@ -1,3 +1,4 @@
+import { withRequestId } from "@/lib/services/money/requestLog";
 import { checkValidClient, type Session } from "@/lib/auth";
 import { authErrorResponse, scopeAccessError } from "@/lib/auth/session";
 import connect from "@/lib/db";
@@ -62,7 +63,7 @@ import {
 // orders are locked, what the shop account already paid is copied to the
 // batches first, a share above what an order still owes is refused, and the
 // payment reaches each order with exactly its share, once (orderSiteSync.ts).
-export const POST = async (request: NextRequest) => {
+const postMaterialPayment = async (request: NextRequest) => {
   let session: Session;
   try {
     session = await checkValidClient(request, ["user", "superadmin"]);
@@ -484,3 +485,6 @@ const shopNameOf = async (orderId: string): Promise<string> => {
   const vendor = order ? ((await Vendor.findById(order.vendorId).select("shopName").lean()) as { shopName?: string } | null) : null;
   return vendor?.shopName || "the shop";
 };
+
+// A request sent twice (same requestId) is done once; the second answer repeats the first (plan step 9)
+export const POST = withRequestId("material/payment", postMaterialPayment);

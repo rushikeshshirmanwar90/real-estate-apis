@@ -9,6 +9,10 @@
       "schedule": "0 3 * * *"
     },
     {
+      "path": "/api/cron/money-check",
+      "schedule": "45 3 * * *"
+    },
+    {
       "path": "/api/cron/vendor-live-digest",
       "schedule": "35 18 * * *"
     },

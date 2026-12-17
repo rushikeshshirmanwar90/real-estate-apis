@@ -67,6 +67,12 @@ const PaymentCommitmentSchema = new Schema(
       required: true,
     },
 
+    // The Bill this promise is for (new money structure, plan step 9); old rows have none
+    billId: {
+      type: Schema.Types.ObjectId,
+      required: false,
+    },
+
     // Display name at the time the commitment was made, e.g.
     // "Cement (OPC 53)" or "Ramesh Kumar — Electrical Works".
     entityLabel: {
@@ -154,6 +160,8 @@ const PaymentCommitmentSchema = new Schema(
 
 // One live commitment per entity.
 PaymentCommitmentSchema.index({ entityType: 1, entityId: 1 }, { unique: true });
+// Closing the promises of a paid bill
+PaymentCommitmentSchema.index({ billId: 1 }, { sparse: true });
 // Cron scan: due-soon / overdue rows in date order.
 PaymentCommitmentSchema.index({ status: 1, commitmentDate: 1 });
 // Dashboard/listing joins.
@@ -169,6 +177,7 @@ export interface PaymentCommitmentDoc {
   entityType: "material" | "contractor";
   entityId: Types.ObjectId;
   entityLabel: string;
+  billId?: Types.ObjectId;
   vendorName?: string;
   amountDue: number;
   totalCost: number;
