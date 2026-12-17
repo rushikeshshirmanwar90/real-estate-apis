@@ -1,6 +1,6 @@
 import { mirrorContractDeleted, mirrorContractorPayment } from "@/lib/services/money/mirror";
 import { ContractRateError, retentionOf } from "@/lib/services/contractRates";
-import { hasRates, worksForNewContract, type ContractDoc } from "@/lib/services/contractWork";
+import { contractSummary, hasRates, worksForNewContract, type ContractDoc } from "@/lib/services/contractWork";
 import { Bill } from "@/lib/models/Xsite/Bill";
 import { notifyContractor, paymentMessage } from "@/lib/services/contractNotify";
 import { withRequestId } from "@/lib/services/money/requestLog";
@@ -186,14 +186,16 @@ export const GET = async (req: NextRequest) => {
     // Step 4 (D4): a contractor sees only his own contracts; other staff
     // without access get names and work type, no amounts
     const viewOf = await contractViewer(session);
-    const contractorsWithCommitment = contractors.flatMap((c: any) => {
+    const contractorsWithCommitment = (await Promise.all(contractors.map(async (c: any) => {
       const obj = c.toObject();
       // canManage and amountsHidden tell the new app which amounts and buttons to show
       const { view, canManage } = viewOf(obj);
       if (view === "hidden") return [];
       if (view === "names") return [{ ...namesOnly(obj), canManage: false, amountsHidden: true }];
-      return [{ ...obj, commitment: commitmentsById.get(String(c._id)) || null, canManage, amountsHidden: false }];
-    });
+      // Step 17: due now, paid and what is left to bill, for a contract that has works
+      const summary = (obj.workItems ?? []).length > 0 ? await contractSummary(c._id) : undefined;
+      return [{ ...obj, commitment: commitmentsById.get(String(c._id)) || null, canManage, amountsHidden: false, ...(summary ? { summary } : {}) }];
+    }))).flat();
 
     if (staffId && contractorsWithCommitment.length > 0) {
       const allContracts = searchParams.get("all") === "true";
