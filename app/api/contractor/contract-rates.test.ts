@@ -185,6 +185,12 @@ describe("work bills", () => {
     const c = await readContract();
     const left = c.workItems.reduce((s: number, w: any) => s + (w.amount - Math.round(w.rate * w.billedQty)), 0);
     expect(left).toBe(116_000_000); // ₹11,60,000
+
+    // the same numbers, from the server, for the contractor screen
+    const { summary } = (await call(listBills, "GET", "/x", undefined, { params: Promise.resolve({ id: contractId }) })).body.data;
+    expect(summary).toMatchObject({ contract: 150_000_000, approved: 34_000_000, held: 1_700_000, paid: 25_000_000, dueNow: 7_300_000, advance: 0, toBeBilled: 116_000_000 });
+    expect(summary.works[0]).toMatchObject({ name: "Slab", billedQty: 1500, percent: 30 });
+    expect(summary.works[1]).toMatchObject({ name: "Plaster", percent: 17 });
   });
 
   it("the approver can correct the quantity: sent and approved are both kept", async () => {

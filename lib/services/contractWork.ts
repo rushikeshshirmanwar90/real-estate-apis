@@ -9,6 +9,7 @@ import { Projects } from "@/lib/models/Project";
 import * as staffModels from "@/lib/models/users/Staff";
 import { addDiscount, applyAdvances, approveWorkBill, createBill, MoneyError, rejectWorkBill, releaseHeld, type MoneyActor } from "@/lib/services/money";
 import { ensurePayee } from "@/lib/services/money/mirror";
+import { approvedMessage, notifyBillSent, notifyContractor } from "@/lib/services/contractNotify";
 import {
   amountOf, buildWorkItem, buildWorkItems, contractTotal, qtyOf, retentionOf, round2, workBillLines,
   ContractRateError, type BillLine, type WorkInput, type WorkItemData,
@@ -313,6 +314,10 @@ export async function sendWorkBill(input: SendBillInput): Promise<{ bill: IBill 
       total: items.reduce((sum, i) => sum + i.amount, 0),
       contractId: contract._id, billDate: input.billDate, note: input.note, billNo: input.billNo, photos: input.photos, actor,
     });
+    if (actor.role === "contractor") {
+      const staff = (await Staff.findById(contract.staffId).select("firstName lastName").lean()) as { firstName?: string; lastName?: string } | null;
+      void notifyBillSent({ projectId: contract.projectId, contractorName: `${staff?.firstName ?? ""} ${staff?.lastName ?? ""}`.trim() || "A contractor", total: bill.total });
+    }
     return { bill: bill as never };
   } catch (error) {
     await giveBack(contract._id, done);
@@ -386,6 +391,10 @@ export async function approveBill(input: ApproveInput): Promise<{ bill: IBill & 
     }
     const fresh = (await Bill.findById(bill._id).lean()) as unknown as IBill & { _id: Types.ObjectId };
     void approved;
+    void notifyContractor({
+      projectId: contract.projectId, staffId: contract.staffId, title: "Work bill approved",
+      body: approvedMessage(fresh.total, fresh.total !== (fresh.sentTotal ?? fresh.total)),
+    });
     return { bill: fresh, advanceUsed };
   } catch (error) {
     await giveBack(contract._id, done);
@@ -401,6 +410,7 @@ export async function rejectBill(input: { contract: ContractDoc; billId: unknown
   const { bill } = await rejectWorkBill({ clientId, billId: found._id, reason: input.reason, actor: input.actor });
   // The bill is rejected first (only one answer wins); then what it held goes back to the plan
   for (const i of found.items) await reserveWork(input.contract._id, i.workItemId, -(i.unit === "fixed" ? (i.amount as number) : (i.qty as number)));
+  void notifyContractor({ projectId: input.contract.projectId, staffId: input.contract.staffId, title: "Work bill rejected", body: `Your work bill was rejected: ${input.reason.trim()}` });
   return { bill: bill as never };
 }
 
@@ -485,4 +495,56 @@ export async function completeContract(input: { contract: ContractDoc; closeReas
     throw new MoneyError(409, "More is paid than the work approved. Reverse the extra payment, then close the contract.");
   }
   return { contract: saved.toObject() as unknown as ContractDoc, writtenOff, closedWorks };
+}
+
+// ─── What the contractor screens show ───────────────────────────────────────
+
+export interface ContractSummary {
+  /** paise: the contract (sum of the works) */
+  contract: number;
+  /** work approved: open and paid work bills */
+  approved: number;
+  discount: number;
+  held: number;
+  /** all payments on the contract, advance included */
+  paid: number;
+  /** open bills' due: one number that explains "why is this due" */
+  dueNow: number;
+  /** paid ahead of approved work */
+  advance: number;
+  /** contract − what bills (waiting or approved) already use */
+  toBeBilled: number;
+  waitingApproval: number;
+  works: Array<{ id: string; name: string; unit: string; rate: number; qty: number; amount: number; billedQty: number; billedAmount: number; percent: number; isActive: boolean; closedQty: number }>;
+}
+
+export async function contractSummary(contractId: unknown): Promise<ContractSummary> {
+  await connect();
+  const c = (await Contractor.findById(contractId).lean()) as unknown as (ContractDoc & { payments?: Array<{ amount?: number }> }) | null;
+  if (!c) throw new MoneyError(404, "Contractor not found.");
+  const bills = (await Bill.find({ contractId: oid(contractId), kind: "work" }).lean()) as unknown as IBill[];
+  const counted = bills.filter((b) => b.status === "open" || b.status === "paid");
+  const sum = (list: IBill[], f: (b: IBill) => number) => list.reduce((s, b) => s + f(b), 0);
+  const approved = sum(counted, (b) => b.total);
+  const held = sum(counted, (b) => b.held);
+  const discount = sum(counted, (b) => b.discount);
+  const paid = Math.round((c.payments ?? []).reduce((s, p) => s + (Number(p.amount) || 0), 0) * 100);
+  const dueNow = sum(bills.filter((b) => b.status === "open"), (b) => b.total - b.discount - b.held - b.paid);
+  const works = (c.workItems ?? []).map((w) => {
+    const billedAmount = w.unit === "fixed" ? w.billedQty : Math.round(w.rate * w.billedQty);
+    const base = w.unit === "fixed" ? w.amount : w.qty;
+    return {
+      id: String(w._id), name: w.name, unit: w.unit, rate: w.rate, qty: w.qty, amount: w.amount, billedQty: w.billedQty ?? 0, billedAmount,
+      percent: base > 0 ? Math.min(100, Math.round(((w.billedQty ?? 0) / base) * 100)) : 0,
+      isActive: w.isActive !== false, closedQty: w.closedQty ?? 0,
+    };
+  });
+  const active = works.filter((w) => w.isActive);
+  return {
+    contract: contractTotal(active), approved, discount, held, paid, dueNow,
+    advance: Math.max(0, paid - (approved - held - discount)),
+    toBeBilled: active.reduce((s, w) => s + Math.max(0, w.amount - w.billedAmount), 0),
+    waitingApproval: sum(bills.filter((b) => b.status === "submitted"), (b) => b.total),
+    works,
+  };
 }

@@ -2,6 +2,7 @@ import { mirrorContractDeleted, mirrorContractorPayment } from "@/lib/services/m
 import { ContractRateError, retentionOf } from "@/lib/services/contractRates";
 import { hasRates, worksForNewContract, type ContractDoc } from "@/lib/services/contractWork";
 import { Bill } from "@/lib/models/Xsite/Bill";
+import { notifyContractor, paymentMessage } from "@/lib/services/contractNotify";
 import { withRequestId } from "@/lib/services/money/requestLog";
 import { Contractor } from "@/lib/models/Xsite/Contractor";
 import { projectAccessError, recordAccessError, scopeAccessError } from "@/lib/auth/session";
@@ -566,6 +567,8 @@ const patchContractor = async (req: NextRequest) => {
         note: cleanNotes,
         userId: (session as { loginUserId?: string }).loginUserId,
       });
+
+      void notifyContractor({ projectId: contractor.projectId, staffId: contractor.staffId, title: "Payment recorded", body: paymentMessage(Number(amount)) });
 
       if (attribution.value) {
         const recordedPayment = newPayment;
