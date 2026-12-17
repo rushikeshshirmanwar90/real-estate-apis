@@ -274,3 +274,75 @@ describe("DELETE /api/material", () => {
 it("PUT /api/material is removed: no app uses it, and it replaced the whole stock list", () => {
   expect((materialRoute as Record<string, unknown>).PUT).toBeUndefined();
 });
+
+// Item 6: the "full" and "partial" checks accept what the current app sends.
+// The amounts below are built exactly as the app builds them
+// (xsite components/details/materialform/MaterialFormModal.tsx: cost = perUnitCost × quantity;
+// full: each material's own cost; partial: the typed amount split by each material's share).
+// The app's purchase form has no GST field and never rounds: a GST rate is typed into the price.
+describe("POST /api/material: what the app sends passes the paid-amount check (item 6)", () => {
+  const items = [
+    { materialName: "Cement", unit: "bags", qnt: 12, perUnitCost: 413 }, // ₹350 + 18% GST
+    { materialName: "Sand", unit: "brass", qnt: 7.5, perUnitCost: 41.3 }, // decimals
+    { materialName: "Steel", unit: "kg", qnt: 3, perUnitCost: 333.33 }, // ₹999.99
+    { materialName: "Tiles", unit: "pcs", qnt: 3, perUnitCost: 0.1 }, // 0.30000000000000004
+  ];
+  const cost = (m: { qnt: number; perUnitCost: number }) => m.perUnitCost * m.qnt;
+  const total = items.reduce((s, m) => s + cost(m), 0);
+  const send = (paymentStatus: string, paidTotal: number) =>
+    call(buy, "POST", "/api/material", items.map((m) => ({
+      projectId: SITE_A, specs: {}, mergeIfExists: true, ...m, paymentStatus,
+      amountPaid: paymentStatus === "full" ? cost(m) : paymentStatus === "partial" ? (cost(m) / total) * paidTotal : 0,
+      ...(paymentStatus === "full" ? {} : { commitmentDate: "2026-12-30" }),
+    })));
+  const saved = async () =>
+    (await readProject(SITE_A)).MaterialAvailable.map((m: any) => `${m.name}:${m.paymentStatus}`).sort();
+
+  it("full: every material saved as fully paid", async () => {
+    await seedProject(SITE_A);
+    const res = await send("full", total);
+    expect(res.body.results?.every((r: any) => r.success) ?? res.body.success).toBe(true);
+    expect(await saved()).toEqual(["Cement:full", "Sand:full", "Steel:full", "Tiles:full"]);
+  });
+
+  it.each([
+    ["a round amount", 3000],
+    ["the total rounded down to whole rupees", Math.floor(total)],
+    ["one rupee less than the total", total - 1],
+  ])("partial with %s: all saved, and what is due is what was not paid", async (_label, paid) => {
+    await seedProject(SITE_A);
+    const res = await send("partial", paid);
+    expect(res.body.results?.every((r: any) => r.success) ?? res.body.success).toBe(true);
+    const batches = (await readProject(SITE_A)).MaterialAvailable;
+    expect(batches).toHaveLength(4);
+    const due = batches.reduce((s: number, m: any) => s + (m.totalCost - m.amountPaid), 0);
+    expect(due).toBeCloseTo(total - paid, 6);
+    // A material whose share came to its whole cost (within a paisa) is fully paid; the rest partly
+    for (const m of batches) {
+      expect(m.paymentStatus).toBe(m.totalCost - m.amountPaid > 0.01 ? "partial" : "full");
+    }
+    expect(batches.find((m: any) => m.name === "Cement").paymentStatus).toBe("partial");
+  });
+
+  it("unpaid: saved as unpaid", async () => {
+    await seedProject(SITE_A);
+    await send("unpaid", 0);
+    expect(await saved()).toEqual(["Cement:unpaid", "Sand:unpaid", "Steel:unpaid", "Tiles:unpaid"]);
+  });
+
+  it("a cost with paise, paid rounded up to the next rupee, is refused: never paid above the bill (the app refuses it too)", async () => {
+    await seedProject(SITE_A);
+    const res = await call(buy, "POST", "/api/material", {
+      projectId: SITE_A, materialName: "Steel", unit: "kg", specs: {}, qnt: 2, perUnitCost: 499.75,
+      paymentStatus: "full", amountPaid: 1000,
+    });
+    expect(res.body.results?.[0]?.success ?? res.body.success).toBe(false);
+  });
+
+  it("partial for the whole purchase's cost is still refused", async () => {
+    await seedProject(SITE_A);
+    const res = await send("partial", total);
+    expect(res.body.results?.some((r: any) => r.success) ?? res.body.success).toBe(false);
+    expect((await readProject(SITE_A)).MaterialAvailable).toHaveLength(0);
+  });
+});

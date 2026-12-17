@@ -41,6 +41,7 @@ import {
   movedMessage,
   paymentStatusFor,
   paymentEntryError,
+  partialPurchaseError,
   retryOnConflict,
   type StoredBatch,
   type StoredProject,
@@ -508,6 +509,10 @@ export const POST = async (req: NextRequest) => {
     if (materialItems.length === 0) {
       return NextResponse.json({ success: false, error: "No materials provided" }, { status: 400 });
     }
+    // "Partial" is checked on the whole purchase (Step 4): the app splits the
+    // amount over the materials. A shop order is checked by the receive step, in paise.
+    const partialRefused = receivingOrderId() ? null : partialPurchaseError(materialItems);
+
     for (const item of materialItems) {
       const denied = (await projectAccessError(session, item?.projectId))
         ?? ((item as any)?.clientId ? clientAccessError(session, (item as any).clientId) : null);
@@ -659,7 +664,9 @@ export const POST = async (req: NextRequest) => {
           continue;
         }
 
-        const paymentRefused = paymentEntryError(paymentStatus, amountPaid, totalCost);
+        const paymentRefused =
+          paymentEntryError(paymentStatus, amountPaid, totalCost, { partialCheckedElsewhere: true }) ??
+          (paymentStatus === "partial" ? partialRefused : null);
         if (paymentRefused) {
           results.push({ ...resultBase, error: paymentRefused });
           continue;
@@ -851,7 +858,10 @@ export const POST = async (req: NextRequest) => {
           // Only record payment when the caller sent it; otherwise leave undefined.
           ...(hasPaymentInfo
             ? {
-                paymentStatus: paymentStatus || 'unpaid',
+                // A material of a partial purchase that got its whole cost is paid in full
+                paymentStatus: paymentStatus === 'partial'
+                  ? paymentStatusFor(Number(totalCost), Number(amountPaid) || 0)
+                  : paymentStatus || 'unpaid',
                 amountPaid: Number(amountPaid) || 0,
               }
             : {}),

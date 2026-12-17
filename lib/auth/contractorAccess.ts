@@ -18,7 +18,7 @@ import { getActivePartnerProjectIdsForStaff, isStaffActivePartnerOnProject } fro
 import { errorResponse } from "@/lib/utils/api-response";
 
 // The models are declared without types; only the fields read here are typed
-const { Staff } = staffModels as unknown as { Staff: Model<{ permissions?: string[] }> };
+const { Staff } = staffModels as unknown as { Staff: Model<{ permissions?: string[]; role?: string }> };
 const { Contractor } = contractorModels as unknown as { Contractor: Model<{ staffId: Types.ObjectId }> };
 
 export const MANAGE_CONTRACTORS = "manageContractors";
@@ -31,7 +31,7 @@ const isStaff = (session: Session): session is Extract<Session, { kind: "user" }
   session.kind === "user" && session.userType === "staff" && !!session.userId;
 
 /** A staff member's permissions, [] when there is no such staff member */
-export const staffPermissions = async (staffId: string): Promise<string[]> => {
+const staffPermissions = async (staffId: string): Promise<string[]> => {
   if (!Types.ObjectId.isValid(staffId)) return [];
   const staff = (await Staff.findById(staffId).select("permissions").lean()) as { permissions?: string[] } | null;
   return staff?.permissions ?? [];
@@ -62,6 +62,11 @@ export async function contractChangeError(
 }
 
 export type ContractView = "full" | "names" | "hidden";
+export interface ContractAccess {
+  view: ContractView;
+  /** May assign, change, pay and delete it (same rule as contractChangeError) */
+  canManage: boolean;
+}
 
 /**
  * How much of each contract the caller sees in GET /api/contractor:
@@ -72,9 +77,9 @@ export type ContractView = "full" | "names" | "hidden";
  */
 export async function contractViewer(
   session: Session
-): Promise<(contract: { projectId?: unknown; staffId?: unknown }) => ContractView> {
-  if (isOwnerOrAdmin(session)) return () => "full";
-  if (!isStaff(session)) return () => "names";
+): Promise<(contract: { projectId?: unknown; staffId?: unknown }) => ContractAccess> {
+  if (isOwnerOrAdmin(session)) return () => ({ view: "full", canManage: true });
+  if (!isStaff(session)) return () => ({ view: "names", canManage: false });
 
   const [permissions, partnerProjects, isContractor] = await Promise.all([
     staffPermissions(session.userId),
@@ -89,9 +94,9 @@ export async function contractViewer(
     const staffId = contract.staffId && typeof contract.staffId === "object" && "_id" in contract.staffId
       ? String((contract.staffId as { _id: unknown })._id)
       : String(contract.staffId ?? "");
-    if (staffId === me) return "full";
-    if (manages || partnerOn.has(String(contract.projectId))) return "full";
-    return isContractor ? "hidden" : "names";
+    if (staffId === me) return { view: "full", canManage: false };
+    if (manages || partnerOn.has(String(contract.projectId))) return { view: "full", canManage: true };
+    return { view: isContractor ? "hidden" : "names", canManage: false };
   };
 }
 
@@ -100,29 +105,86 @@ const NAME_FIELDS = ["_id", "projectId", "sectionId", "staffId", "contractType",
 export const namesOnly = (contract: Record<string, unknown>) =>
   Object.fromEntries(NAME_FIELDS.filter((f) => f in contract).map((f) => [f, contract[f]]));
 
+/** Staff fields only the owner or an admin may change: access and pay */
+const PROTECTED_STAFF_FIELDS = ["permissions", "role", "assignedProjects", "clients"];
+
+const sameValue = (field: string, current: unknown, next: unknown): boolean => {
+  if (field === "permissions") {
+    const a = new Set((Array.isArray(current) ? current : []).map(String));
+    const b = new Set((Array.isArray(next) ? next : [next]).filter((v) => v !== undefined && v !== null).map(String));
+    return a.size === b.size && [...a].every((v) => b.has(v));
+  }
+  if (field === "role") return String(current ?? "") === String(next ?? "");
+  // assignedProjects and clients are never sent by the app; only an unchanged copy passes
+  return JSON.stringify(current ?? null) === JSON.stringify(next ?? null);
+};
+
 /**
- * Staff may not give or take away `manageContractors` (Step 4): only the owner
- * or an admin. `update` is the staff record's new values as the request sent
- * them. A staff request that gives it is refused; one that leaves it out of a
- * permission list keeps it (old app screens don't know it). Other permissions
- * are left as they are today. Returns the refusal, or the values to save.
+ * Only the owner or an admin changes a staff member's permissions, role,
+ * projects (with their monthly pay) or companies, also their own (payments
+ * plan, group A). Other profile fields are left as today, and a request that
+ * sends the same values back passes: those values are then left out of the
+ * update, so they can't undo a change the owner makes at the same moment.
+ * `current` is the stored staff record, or null when creating one (then no
+ * permissions may be set). Returns the 403, or the values to save.
  */
-export function manageContractorsGrant(
+export function staffFieldsUpdate(
   session: Session,
-  current: string[] | undefined,
+  current: Record<string, unknown> | null,
   update: Record<string, unknown>
 ): { error: NextResponse } | { update: Record<string, unknown> } {
   if (isOwnerOrAdmin(session)) return { update };
-  const refused = { error: errorResponse("Only the owner or an admin can allow someone to manage contractors.", 403) };
-  // One entry of the list set on its own ("permissions.0") can't be checked as a whole
-  if (Object.keys(update).some((k) => k.startsWith("permissions."))) return refused;
-  if (!("permissions" in update)) return { update };
+  const refused = { error: errorResponse("Only the owner or an admin can change a staff member's permissions, role or projects.", 403) };
+  if (current === null) {
+    const permissions = update.permissions;
+    const any = Array.isArray(permissions) ? permissions.length > 0 : permissions !== undefined && permissions !== null;
+    return any || Object.keys(update).some((k) => k.startsWith("permissions.")) ? refused : { update };
+  }
+  const kept: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(update)) {
+    const field = PROTECTED_STAFF_FIELDS.find((f) => key === f || key.startsWith(`${f}.`));
+    if (!field) {
+      kept[key] = value;
+      continue;
+    }
+    // One entry set on its own ("permissions.0") can't be compared as a whole
+    if (key !== field) return refused;
+    if (!sameValue(field, current[field], value)) return refused;
+  }
+  return { update: kept };
+}
 
-  const requested = update.permissions;
-  const list: unknown[] = Array.isArray(requested) ? requested : requested === undefined || requested === null ? [] : [requested];
-  const had = (current ?? []).includes(MANAGE_CONTRACTORS);
-  const wants = list.includes(MANAGE_CONTRACTORS);
-  if (wants && !had) return refused;
-  if (had && !wants) return { update: { ...update, permissions: [...list, MANAGE_CONTRACTORS] } };
-  return { update };
+/** The fields staffFieldsUpdate compares, as stored */
+export const loadProtectedStaffFields = async (staffId: string): Promise<Record<string, unknown> | null> => {
+  if (!Types.ObjectId.isValid(staffId)) return null;
+  return (await Staff.findById(staffId).select(PROTECTED_STAFF_FIELDS.join(" ")).lean()) as Record<string, unknown> | null;
+};
+
+/**
+ * Which payment promises the caller may see (payments plan, permission
+ * table): the owner and admins all; active partners those on their site;
+ * staff with manageContractors every contract's; a contractor his own
+ * contract's; other staff none. Promises are amounts, so a row is shown whole
+ * or not at all.
+ */
+export async function commitmentViewer(
+  session: Session
+): Promise<(row: { entityType?: unknown; entityId?: unknown; projectId?: unknown }) => boolean> {
+  if (isOwnerOrAdmin(session)) return () => true;
+  if (!isStaff(session)) return () => false;
+
+  const [permissions, partnerProjects, ownContracts] = await Promise.all([
+    staffPermissions(session.userId),
+    getActivePartnerProjectIdsForStaff(session.userId),
+    Contractor.find({ staffId: session.userId }).select("_id").lean(),
+  ]);
+  const manages = permissions.includes(MANAGE_CONTRACTORS);
+  const partnerOn = new Set(partnerProjects.map(String));
+  const own = new Set((ownContracts as { _id: unknown }[]).map((c) => String(c._id)));
+
+  return (row) => {
+    if (partnerOn.has(String(row.projectId))) return true;
+    if (row.entityType !== "contractor") return false;
+    return manages || own.has(String(row.entityId));
+  };
 }

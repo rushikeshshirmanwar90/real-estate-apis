@@ -10,10 +10,8 @@ import {
   recommitCommitment,
   resolveCommitmentById,
 } from "@/lib/services/paymentCommitmentService";
-import {
-  getActivePartnerProjectIdsForStaff,
-  isStaffActivePartnerOnProject,
-} from "@/lib/services/partnershipService";
+import { isStaffActivePartnerOnProject } from "@/lib/services/partnershipService";
+import { commitmentViewer } from "@/lib/auth/contractorAccess";
 
 // GET /api/payment-commitment?entityType=&entityId=   (single lookup)
 // GET /api/payment-commitment?commitmentId=            (single lookup by id)
@@ -39,10 +37,8 @@ export const GET = async (req: NextRequest) => {
       : await scopeAccessError(session, { clientId, projectId });
     if (denied) return denied;
 
-    const isStaffSession = session.kind === "user" && session.userType === "staff";
-    const allowedPartnerProjectIds = isStaffSession
-      ? await getActivePartnerProjectIdsForStaff(session.userId)
-      : null;
+    // Only promises the caller may see the amounts of (payments plan, group A)
+    const mayView = await commitmentViewer(session);
 
     if (commitmentId) {
       if (!Types.ObjectId.isValid(commitmentId)) {
@@ -50,10 +46,7 @@ export const GET = async (req: NextRequest) => {
       }
       const commitment = await PaymentCommitment.findById(commitmentId);
       if (!commitment) return errorResponse("Commitment not found", 404);
-      if (
-        allowedPartnerProjectIds &&
-        !allowedPartnerProjectIds.includes(String(commitment.projectId))
-      ) {
+      if (!mayView(commitment)) {
         return errorResponse("Forbidden", 403);
       }
       return successResponse(commitment, "Commitment retrieved");
@@ -71,11 +64,7 @@ export const GET = async (req: NextRequest) => {
         entityId,
         status: { $ne: "resolved" },
       });
-      if (
-        commitment &&
-        allowedPartnerProjectIds &&
-        !allowedPartnerProjectIds.includes(String(commitment.projectId))
-      ) {
+      if (commitment && !mayView(commitment)) {
         return errorResponse("Forbidden", 403);
       }
       return successResponse(commitment || null, "Commitment retrieved");
@@ -87,19 +76,7 @@ export const GET = async (req: NextRequest) => {
         if (!Types.ObjectId.isValid(projectId)) {
           return errorResponse("Invalid projectId", 400);
         }
-        if (allowedPartnerProjectIds && !allowedPartnerProjectIds.includes(String(projectId))) {
-          return successResponse([], "Commitments retrieved");
-        }
         query.projectId = projectId;
-      } else if (allowedPartnerProjectIds) {
-        if (allowedPartnerProjectIds.length === 0) {
-          return successResponse([], "Commitments retrieved");
-        }
-        query.projectId = {
-          $in: allowedPartnerProjectIds
-            .filter((id) => Types.ObjectId.isValid(id))
-            .map((id) => new Types.ObjectId(id)),
-        };
       }
       if (clientId) {
         if (!Types.ObjectId.isValid(clientId)) {
@@ -108,7 +85,7 @@ export const GET = async (req: NextRequest) => {
         query.clientId = clientId;
       }
       const commitments = await PaymentCommitment.find(query).sort({ commitmentDate: 1 });
-      return successResponse(commitments, "Commitments retrieved");
+      return successResponse(commitments.filter(mayView), "Commitments retrieved");
     }
 
     return errorResponse(

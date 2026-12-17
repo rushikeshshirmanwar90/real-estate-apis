@@ -70,8 +70,16 @@ export const paymentStatusFor = (bill: number, paid: number): PaymentStatus =>
  * - "partial" only below the cost
  * - never below 0 or above the cost (paying ahead is only for advances, P6)
  * A purchase with no payment details is not checked, as old apps send it.
+ * `partialCheckedElsewhere`: the "below the cost" check is made on the whole
+ * purchase instead (see partialPurchaseError), because the app splits one
+ * partial payment over its materials.
  */
-export const paymentEntryError = (status: unknown, amountPaid: unknown, cost: number): string | null => {
+export const paymentEntryError = (
+  status: unknown,
+  amountPaid: unknown,
+  cost: number,
+  { partialCheckedElsewhere = false }: { partialCheckedElsewhere?: boolean } = {}
+): string | null => {
   if (status === undefined && amountPaid === undefined) return null;
   const paid = amountPaid === undefined || amountPaid === null || amountPaid === "" ? 0 : Number(amountPaid);
   if (!Number.isFinite(paid) || paid < 0) return "amountPaid must be 0 or more";
@@ -80,7 +88,26 @@ export const paymentEntryError = (status: unknown, amountPaid: unknown, cost: nu
   if (status === "full" && paid < cost - MONEY_SLACK) {
     return `A full payment must be the whole cost (${costLabel}). Choose "partial" for less.`;
   }
-  if (status === "partial" && cost > 0 && paid >= cost - MONEY_SLACK) {
+  if (!partialCheckedElsewhere && status === "partial" && cost > 0 && paid >= cost - MONEY_SLACK) {
+    return `A partial payment must be less than the cost (${costLabel}). Choose "full" for the whole cost.`;
+  }
+  return null;
+};
+
+/**
+ * "Partial" on a purchase of several materials: the app splits the amount
+ * typed over the materials by cost, so one small material can get almost its
+ * whole cost. The rule is checked on the purchase as a whole: what its partial
+ * materials were paid must be below what they cost. Returns the message, or null.
+ */
+export const partialPurchaseError = (
+  items: { paymentStatus?: unknown; amountPaid?: unknown; qnt?: unknown; perUnitCost?: unknown }[]
+): string | null => {
+  const partial = items.filter((i) => i?.paymentStatus === "partial");
+  const cost = partial.reduce((s, i) => s + (Number(i.perUnitCost) || 0) * (Number(i.qnt) || 0), 0);
+  const paid = partial.reduce((s, i) => s + (Number(i.amountPaid) || 0), 0);
+  if (cost > 0 && paid >= cost - MONEY_SLACK) {
+    const costLabel = `₹${(Math.round(cost * 100) / 100).toLocaleString("en-IN")}`;
     return `A partial payment must be less than the cost (${costLabel}). Choose "full" for the whole cost.`;
   }
   return null;

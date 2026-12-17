@@ -10,7 +10,7 @@ import {
   safeRedisDelCache,
   safeRedisKeysCache
 } from "@/lib/utils/redis-helpers";
-import { Types, Model, Document } from "mongoose";
+import { Types, Model, Document, type HydratedDocument } from "mongoose";
 import { Partnership } from "@/lib/models/Xsite/Partnership";
 import { contractChangeError, contractViewer, namesOnly } from "@/lib/auth/contractorAccess";
 import {
@@ -67,6 +67,33 @@ interface StaffDocument extends Document {
   }>;
   assignedProjects: Array<any>;
   permissions?: string[];
+}
+
+/**
+ * Saves changes to a contract; a new total is never below what is already paid
+ * (payments plan, group A). Checked in the update itself, in paise, so a
+ * payment saved at the same moment is counted.
+ */
+async function setContractTotal(
+  ContractorModel: Model<ContractorDocument>,
+  id: unknown,
+  changes: Record<string, unknown>
+): Promise<{ contract: HydratedDocument<ContractorDocument> } | { error: NextResponse }> {
+  const toPaise = (v: unknown) => ({ $round: [{ $multiply: [v, 100] }, 0] });
+  const total = changes.totalAmount;
+  const filter: Record<string, unknown> = { _id: id };
+  if (total !== undefined) {
+    filter.$expr = { $gte: [toPaise(total), toPaise({ $sum: { $ifNull: ["$payments.amount", []] } })] };
+  }
+  const saved = await ContractorModel.findOneAndUpdate(filter, { $set: changes }, { new: true, runValidators: true });
+  if (saved) return { contract: saved };
+
+  const now = (await ContractorModel.findById(id).select("payments").lean()) as { payments?: { amount?: number }[] } | null;
+  if (!now) return { error: errorResponse("Contractor not found", 404) };
+  const paid = Math.round((now.payments ?? []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0) * 100) / 100;
+  return {
+    error: errorResponse(`₹${paid.toLocaleString("en-IN")} is already paid on this contract. The total can't be less than that.`, 400),
+  };
 }
 
 // Helper function to validate MongoDB ObjectId
@@ -140,10 +167,11 @@ export const GET = async (req: NextRequest) => {
     const viewOf = await contractViewer(session);
     const contractorsWithCommitment = contractors.flatMap((c: any) => {
       const obj = c.toObject();
-      const view = viewOf(obj);
+      // canManage and amountsHidden tell the new app which amounts and buttons to show
+      const { view, canManage } = viewOf(obj);
       if (view === "hidden") return [];
-      if (view === "names") return [namesOnly(obj)];
-      return [{ ...obj, commitment: commitmentsById.get(String(c._id)) || null }];
+      if (view === "names") return [{ ...namesOnly(obj), canManage: false, amountsHidden: true }];
+      return [{ ...obj, commitment: commitmentsById.get(String(c._id)) || null, canManage, amountsHidden: false }];
     });
 
     if (staffId && contractorsWithCommitment.length > 0) {
@@ -279,10 +307,13 @@ export const POST = async (req: NextRequest) => {
     let contractor = await ContractorModel.findOne({ projectId, staffId, contractType });
 
     if (contractor) {
-      contractor.totalAmount = totalAmount;
-      if (sectionId) contractor.sectionId = sectionId;
-      if (paymentSchedule) contractor.paymentSchedule = paymentSchedule;
-      await contractor.save();
+      const edited = await setContractTotal(ContractorModel, contractor._id, {
+        totalAmount: Number(totalAmount),
+        ...(sectionId ? { sectionId } : {}),
+        ...(paymentSchedule ? { paymentSchedule } : {}),
+      });
+      if ("error" in edited) return edited.error;
+      contractor = edited.contract;
       console.log(`✅ Updated existing Contractor record ${contractor._id}`);
     } else {
       contractor = new ContractorModel({
@@ -534,19 +565,22 @@ export const PATCH = async (req: NextRequest) => {
 
     } else if (action === "edit_contractor") {
       const { totalAmount, contractType, paymentSchedule } = data;
+      const changes: Record<string, unknown> = {};
       if (totalAmount !== undefined) {
         if (isNaN(Number(totalAmount)) || Number(totalAmount) < 0) {
           return errorResponse("Valid budget amount is required", 400);
         }
-        contractor.totalAmount = Number(totalAmount);
+        changes.totalAmount = Number(totalAmount);
       }
       if (contractType) {
-        contractor.contractType = contractType;
+        changes.contractType = contractType;
       }
       if (paymentSchedule && ["daily", "weekly", "monthly"].includes(paymentSchedule)) {
-        contractor.paymentSchedule = paymentSchedule;
+        changes.paymentSchedule = paymentSchedule;
       }
-      await contractor.save();
+      const edited = await setContractTotal(ContractorModel, contractor._id, changes);
+      if ("error" in edited) return edited.error;
+      contractor = edited.contract;
       console.log(`✅ Edited contractor ${contractor._id} budget to ₹${totalAmount}`);
 
     } else {

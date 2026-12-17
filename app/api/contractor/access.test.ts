@@ -246,47 +246,121 @@ describe("monthly pay on a project (problem 7)", () => {
   });
 });
 
-describe("only the owner or an admin gives manageContractors", () => {
-  const grant = (id: string, permissions: string[]) =>
-    call(updateStaff, "PUT", `/api/users/staff?id=${id}&clientId=${COMPANY}`, { permissions });
-  const permissionsOf = async (id: string) =>
-    ((await mongoose.connection.collection("staffs").findOne({ _id: new Types.ObjectId(id) })) as any).permissions;
+describe("only the owner or an admin changes permissions or role (item 1)", () => {
+  const put = (id: string, body: Record<string, unknown>) =>
+    call(updateStaff, "PUT", `/api/users/staff?id=${id}&clientId=${COMPANY}`, body);
+  const staffOf = async (id: string) => (await mongoose.connection.collection("staffs").findOne({ _id: new Types.ObjectId(id) })) as any;
 
-  it("staff can't give it to themselves or others", async () => {
+  it.each([
+    ["give themselves a permission", MEENA, { permissions: ["addMaterial", "placeOrders"] }],
+    ["give themselves manageContractors", MEENA, { permissions: ["addMaterial", "manageContractors"] }],
+    ["take a permission away from another", ANIL, { permissions: [] }],
+    ["change their own role", MEENA, { role: "manager" }],
+    ["change another's role", RAVI, { role: "manager" }],
+    ["set one entry of the list", MEENA, { "permissions.1": "placeOrders" }],
+    ["change project assignments (monthly pay)", MEENA, { assignedProjects: [] }],
+    ["change companies", MEENA, { clients: [] }],
+  ])("staff can't %s", async (_label, id, body) => {
+    const before = await staffOf(id);
     as(staffSession(MEENA));
-    expect((await grant(MEENA, ["addMaterial", "manageContractors"])).status).toBe(403);
-    expect((await grant(RAVI, ["contractor", "manageContractors"])).status).toBe(403);
-    expect((await call(updateStaff, "PUT", `/api/users/staff?id=${MEENA}&clientId=${COMPANY}`, { "permissions.1": "manageContractors" })).status).toBe(403);
-    expect(await permissionsOf(MEENA)).toEqual(["addMaterial"]);
-    expect(await permissionsOf(RAVI)).toEqual(["contractor"]);
+    expect((await put(id, body)).status).toBe(403);
+    const after = await staffOf(id);
+    expect(after.permissions).toEqual(before.permissions);
+    expect(after.role).toBe(before.role);
+    expect(after.assignedProjects).toHaveLength(1);
   });
 
-  it("staff can't take it away either: a list without it keeps it (old app screens don't know it)", async () => {
-    as(staffSession(MEENA));
-    expect((await grant(ANIL, ["addMaterial"])).status).toBe(200);
-    expect(await permissionsOf(ANIL)).toEqual(["addMaterial", "manageContractors"]);
+  it("a partner or staff with manageContractors can't either", async () => {
+    for (const me of [SUNIL, ANIL]) {
+      as(staffSession(me));
+      expect((await put(MEENA, { permissions: ["addMaterial", "placeOrders"] })).status).toBe(403);
+    }
   });
 
-  it("staff can still change other permissions, as today", async () => {
+  it("normal profile edits still work, also when the same permissions and role are sent back", async () => {
     as(staffSession(MEENA));
-    expect((await grant(MEENA, ["addMaterial", "addMaterialUsage"])).status).toBe(200);
-    as(staffSession(ANIL));
-    expect((await grant(ANIL, ["manageContractors", "addMaterial"])).status).toBe(200);
+    expect((await put(MEENA, { firstName: "Meenakshi", phoneNumber: "9888888888" })).status).toBe(200);
+    expect((await put(MEENA, { lastName: "R", permissions: ["addMaterial"], role: "site-engineer" })).status).toBe(200);
+    expect(await staffOf(MEENA)).toMatchObject({ firstName: "Meenakshi", lastName: "R", permissions: ["addMaterial"] });
   });
 
-  it("staff can't create a staff member who has it", async () => {
+  it("staff can't create a staff member with permissions", async () => {
     as(staffSession(MEENA));
     const res = await call(createStaff, "POST", "/api/users/staff", {
       firstName: "New", lastName: "Hire", email: "new@build.in", phoneNumber: "9000000000", role: "site-engineer",
-      clients: [{ clientId: COMPANY, clientName: "Build Co" }], permissions: ["manageContractors"],
+      clients: [{ clientId: COMPANY, clientName: "Build Co" }], permissions: ["placeOrders"],
     });
     expect(res.status).toBe(403);
   });
 
-  it("the owner can give it", async () => {
+  it("the owner can change permissions and role, and give manageContractors", async () => {
     as(ownerSession);
-    expect((await grant(MEENA, ["addMaterial", "manageContractors"])).status).toBe(200);
-    expect(await permissionsOf(MEENA)).toEqual(["addMaterial", "manageContractors"]);
+    expect((await put(MEENA, { permissions: ["addMaterial", "manageContractors"], role: "supervisor" })).status).toBe(200);
+    expect(await staffOf(MEENA)).toMatchObject({ permissions: ["addMaterial", "manageContractors"], role: "supervisor" });
+  });
+});
+
+describe("a contract's total can't go below what is paid (item 3)", () => {
+  beforeEach(() => as(ownerSession));
+  const setTotal = (totalAmount: number) =>
+    call(PATCH, "PATCH", "/api/contractor", { contractorId: RAVI_CONTRACT, action: "edit_contractor", totalAmount, contractType: "Civil + Plaster" });
+
+  it("refuses a total below the ₹10,000 paid, and changes nothing", async () => {
+    const res = await setTotal(9999);
+    expect(res.status).toBe(400);
+    expect(await readContract(RAVI_CONTRACT)).toMatchObject({ totalAmount: 100000, contractType: "Civil Work" });
+  });
+
+  it("accepts a total equal to what is paid", async () => {
+    expect((await setTotal(10000)).status).toBe(200);
+    expect(await readContract(RAVI_CONTRACT)).toMatchObject({ totalAmount: 10000, contractType: "Civil + Plaster" });
+  });
+
+  it("assigning the same contract again with a lower total is refused too", async () => {
+    await contracts().updateOne({ _id: new Types.ObjectId(RAVI_CONTRACT) }, { $set: { contractType: "Plumbing" } });
+    const res = await call(POST, "POST", "/api/contractor", { projectId: SITE_A, staffId: RAVI, contractType: "Plumbing", totalAmount: 5000 });
+    expect(res.status).toBe(400);
+    expect(await readContract(RAVI_CONTRACT)).toMatchObject({ totalAmount: 100000 });
+  });
+
+  it("a payment at the same moment is counted", async () => {
+    const results = await Promise.all([setTotal(50000), pay(RAVI_CONTRACT, 45000)]);
+    const contract: any = await readContract(RAVI_CONTRACT);
+    expect(contract.totalAmount).toBeGreaterThanOrEqual(contract.totalPaid);
+    expect(results.some((r) => r.status === 200)).toBe(true);
+  });
+});
+
+describe("GET /api/contractor tells the app what it may do (item 5)", () => {
+  const flags = async (session: any) => {
+    as(session);
+    const rows = (await list()).body.data as any[];
+    return Object.fromEntries(rows.map((r) => [String(r._id), { canManage: r.canManage, amountsHidden: r.amountsHidden }]));
+  };
+
+  it("owner: may manage every contract", async () => {
+    expect(await flags(ownerSession)).toEqual({
+      [RAVI_CONTRACT]: { canManage: true, amountsHidden: false },
+      [SUNIL_CONTRACT]: { canManage: true, amountsHidden: false },
+    });
+  });
+
+  it("partner: others' contracts on his site, not his own", async () => {
+    expect(await flags(staffSession(SUNIL))).toEqual({
+      [RAVI_CONTRACT]: { canManage: true, amountsHidden: false },
+      [SUNIL_CONTRACT]: { canManage: false, amountsHidden: false },
+    });
+  });
+
+  it("contractor: his own, amounts shown, can't manage", async () => {
+    expect(await flags(staffSession(RAVI))).toEqual({ [RAVI_CONTRACT]: { canManage: false, amountsHidden: false } });
+  });
+
+  it("other staff: amounts hidden, can't manage", async () => {
+    expect(await flags(staffSession(MEENA))).toEqual({
+      [RAVI_CONTRACT]: { canManage: false, amountsHidden: true },
+      [SUNIL_CONTRACT]: { canManage: false, amountsHidden: true },
+    });
   });
 });
 

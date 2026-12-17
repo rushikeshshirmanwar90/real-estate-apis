@@ -159,3 +159,55 @@ it("a part payment on the order leaves its promises open", async () => {
   await recordSupplierPayment({ clientId: COMPANY, vendorId: VENDOR, amount: 1000, method: "upi", byName: "Owner", req: builderRequest() });
   expect(await mongoose.connection.collection("paymentcommitments").findOne({ entityId: batch._id })).toMatchObject({ status: "pending" });
 });
+
+// Item 6: a shop order with GST goes through the purchase check (paise rounding on both sides)
+describe("receiving a shop order with 18% GST", () => {
+  const ORDER_GST = "64b000000000000000000f55";
+  const PRODUCT_GST = "64b000000000000000000f56";
+  const PRODUCT_GST_2 = "64b000000000000000000f57";
+  const receiveGst = async (body: Record<string, unknown>) => {
+    await mongoose.connection.collection("materialorders").insertOne({
+      _id: new Types.ObjectId(ORDER_GST),
+      orderNo: "VND-0001-000002",
+      clientId: new Types.ObjectId(COMPANY),
+      projectId: new Types.ObjectId(SITE_A),
+      vendorId: new Types.ObjectId(VENDOR),
+      items: [
+        // ₹296.61 + 18% = ₹350.00 (rounded to the paisa); ₹41.27 + 18% = ₹48.70
+        { productId: new Types.ObjectId(PRODUCT_GST), name: "Tiles", unit: "box", specs: {}, qty: 7, priceAtOrder: 29661, gstRate: 18, qtyDelivered: 0 },
+        { productId: new Types.ObjectId(PRODUCT_GST_2), name: "Grout", unit: "kg", specs: {}, qty: 3, priceAtOrder: 4127, gstRate: 18, qtyDelivered: 0 },
+      ],
+      status: "dispatched",
+      fulfilment: "delivery",
+      deliveryAddress: { line: "Plot 4", city: "Pune", state: "MH" },
+      totals: { subtotal: 220008, gst: 39600, delivery: 0, grand: 259610 },
+      payment: { status: "unpaid", amountPaid: 0, history: [] },
+      timeline: [],
+      materialActivityIds: [],
+      placedBy: new Types.ObjectId(OWNER_LOGIN),
+    });
+    const order = (await MaterialOrder.findById(ORDER_GST).lean()) as any;
+    return receiveOrder({
+      session: ownerSession as any,
+      order,
+      body: { items: [{ productId: PRODUCT_GST, qtyReceived: 7 }, { productId: PRODUCT_GST_2, qtyReceived: 3 }], ...body },
+      req: builderRequest(),
+    });
+  };
+  const batches = async () =>
+    (await readProject(SITE_A)).MaterialAvailable.filter((m: any) => ["Tiles", "Grout"].includes(m.name));
+
+  it("paid in full: both batches saved as fully paid", async () => {
+    expect(await receiveGst({ paymentStatus: "full" })).toMatchObject({ ok: true });
+    expect((await batches()).map((m: any) => m.paymentStatus)).toEqual(["full", "full"]);
+  });
+
+  it("paid all but one paisa: saved, nothing paid twice", async () => {
+    const total = 7 * 350 + 3 * 48.7;
+    expect(await receiveGst({ paymentStatus: "partial", amountPaid: Math.round((total - 0.01) * 100) / 100, commitmentDate: "2026-12-30" })).toMatchObject({ ok: true });
+    const saved = await batches();
+    expect(saved).toHaveLength(2);
+    const due = saved.reduce((s: number, m: any) => s + m.totalCost - m.amountPaid, 0);
+    expect(due).toBeCloseTo(0.01, 6);
+  });
+});

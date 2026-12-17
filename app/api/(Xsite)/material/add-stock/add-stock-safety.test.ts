@@ -121,3 +121,14 @@ describe("the paid amount must match the payment status (Step 4, problem 8)", ()
     expect(await readBatch(SITE_A, CEMENT)).toMatchObject({ qnt: 150, amountPaid: 17500 });
   });
 });
+
+// Item 6: as the app sends it (MaterialCardEnhanced.tsx): full = quantity × price, with decimals
+it.each([
+  ["a decimal price and quantity", 7.5, 41.3],
+  ["a price with 18% GST typed in", 12, 413],
+  ["paise that don't add up exactly", 3, 0.1],
+])("full with %s is accepted", async (_label, quantity, perUnitCost) => {
+  await seedProject(SITE_A, { batches: [shree()] });
+  const res = await add({ quantity, perUnitCost, paymentStatus: "full", amountPaid: quantity * perUnitCost });
+  expect(res.status).toBe(200);
+});

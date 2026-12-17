@@ -1,5 +1,5 @@
 import { clientAccessError, projectAccessError, staffAccessError, superAdminOnlyError } from "@/lib/auth/session";
-import { manageContractorsGrant, staffPermissions } from "@/lib/auth/contractorAccess";
+import { loadProtectedStaffFields, staffFieldsUpdate } from "@/lib/auth/contractorAccess";
 import connect from "@/lib/db";
 import { LoginUser } from "@/lib/models/Xsite/LoginUsers";
 import { Staff } from "@/lib/models/users/Staff";
@@ -376,9 +376,9 @@ export const POST = async (req: NextRequest) => {
         const denied = await projectAccessError(session, data.projectId);
         if (denied) return denied;
       }
-      // Only the owner or an admin gives manageContractors (payments plan, Step 4)
-      const grant = manageContractorsGrant(session, [], data);
-      if ("error" in grant) return grant.error;
+      // Only the owner or an admin gives permissions (payments plan, group A)
+      const checked = staffFieldsUpdate(session, null, data);
+      if ("error" in checked) return checked.error;
     }
 
     // Handle sync action to fix missing clientNames
@@ -713,14 +713,14 @@ export const PUT = async (req: NextRequest) => {
       }
     }
 
-    // Only the owner or an admin gives or takes away manageContractors (payments plan, Step 4)
-    const grant = manageContractorsGrant(session, await staffPermissions(id), updateData);
-    if ("error" in grant) return grant.error;
+    // Only the owner or an admin changes permissions, role, projects or companies (payments plan, group A)
+    const checked = staffFieldsUpdate(session, (await loadProtectedStaffFields(id)) ?? {}, updateData);
+    if ("error" in checked) return checked.error;
 
     // ✅ Find and update the staff member (filtered by both ID and clientId)
     const updatedStaff = await Staff.findOneAndUpdate(
       { _id: id, 'clients.clientId': clientId },
-      { $set: { ...grant.update, updatedAt: new Date() } },
+      { $set: { ...checked.update, updatedAt: new Date() } },
       { new: true, runValidators: true }
     );
 
