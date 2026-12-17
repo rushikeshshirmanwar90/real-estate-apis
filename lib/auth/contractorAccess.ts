@@ -23,6 +23,10 @@ const { Contractor } = contractorModels as unknown as { Contractor: Model<{ staf
 
 export const MANAGE_CONTRACTORS = "manageContractors";
 
+/** A staff member who holds a contract (a contractor) */
+export const isContractorStaff = async (staffId: string): Promise<boolean> =>
+  Types.ObjectId.isValid(staffId) && !!(await Contractor.exists({ staffId }));
+
 /** The owner (Client), a company admin, or the super-admin panel */
 export const isOwnerOrAdmin = (session: Session): boolean =>
   session.kind === "superadmin" || (session.kind === "user" && COMPANY_MANAGER_TYPES.includes(session.userType));
