@@ -360,6 +360,21 @@ describe("GET /api/payees and /api/payees/[id]", () => {
     expect(d.bills).toMatchObject({ page: 1, hasMore: false });
   });
 
+  it("the account also gives dues by site, the materials bought, and what each site's payment goes through", async () => {
+    await mongoose.connection.collection("bills").updateOne(
+      { _id: shreeA._id }, { $set: { items: [{ name: "Cement", unit: "bags", qty: 100, amount: 6_000_000, batchId: oid("64b000000000000000000d01") }, { name: "Sand", unit: "brass", qty: 5, amount: 4_000_000, batchId: oid("64b000000000000000000d02") }] } }
+    );
+    const d = (await call(payeeGET, "GET", `/api/payees/${shree._id}${q()}`, undefined, ctx(shree._id))).body.data;
+    expect(d.dueBySite.map((s: any) => [s.projectId, s.billed, s.paid, s.due])).toEqual([[SITE_A, 10_000_000, 1_000_000, 9_000_000], [SITE_B, 5_000_000, 0, 5_000_000]].sort((a: any, b: any) => b[3] - a[3]));
+    expect(d.materials).toEqual([{ name: "Cement", unit: "bags", qty: 100, amount: 6_000_000 }, { name: "Sand", unit: "brass", qty: 5, amount: 4_000_000 }]);
+    // only bills that cover stock can be paid through the material payment today
+    expect(d.payTargets).toEqual([{ projectId: SITE_A, projectName: expect.anything(), due: 9_000_000, batchIds: ["64b000000000000000000d01", "64b000000000000000000d02"] }]);
+    // a partner sees only their site
+    as(staffSession(SUNIL));
+    const mine = (await call(payeeGET, "GET", `/api/payees/${shree._id}${q()}`, undefined, ctx(shree._id))).body.data;
+    expect(mine.dueBySite.map((s: any) => s.projectId)).toEqual([SITE_A]);
+  });
+
   it("404 for a payee of another company", async () => {
     const other = await Payee.create({ clientId: oid(OTHER_COMPANY), type: "vendor", name: "Else" });
     expect((await call(payeeGET, "GET", `/api/payees/${other._id}${q()}`, undefined, ctx(other._id))).status).toBe(404);

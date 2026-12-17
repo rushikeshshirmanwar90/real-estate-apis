@@ -203,6 +203,7 @@ export async function mirrorPayment(input: {
   amountPaise?: number;
   method?: PaymentMethod;
   note?: string;
+  reference?: string;
   date?: Date;
   userId?: unknown;
   requestId?: string;
@@ -240,6 +241,7 @@ export async function mirrorPayment(input: {
         method: input.method ?? "other",
         date: input.date,
         note: input.note,
+        reference: input.reference,
         allocations,
         requestId: input.requestId ? `${input.requestId}:${payeeId}` : undefined,
         mirror: true,

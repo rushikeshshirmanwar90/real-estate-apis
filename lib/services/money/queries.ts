@@ -431,6 +431,27 @@ export interface BillView {
   discountReason?: string;
 }
 
+export interface SiteDue {
+  projectId: string;
+  projectName?: string;
+  billed: number;
+  paid: number;
+  due: number;
+}
+export interface MaterialBought {
+  name: string;
+  unit?: string;
+  qty: number;
+  amount: number;
+}
+/** What one site's open material bills can be paid through today: the stock batches they cover */
+export interface PayTarget {
+  projectId: string;
+  projectName?: string;
+  due: number;
+  batchIds: string[];
+}
+
 export async function payeeAccount(
   access: MoneyAccess,
   clientId: unknown,
@@ -439,6 +460,9 @@ export async function payeeAccount(
 ): Promise<{
   payee: PayeeView;
   balance: MoneyTotals;
+  dueBySite: SiteDue[];
+  materials: MaterialBought[];
+  payTargets: PayTarget[];
   bills: Page<BillView>;
   payments: Page<PaymentView> & { sum: number };
 }> {
@@ -463,7 +487,49 @@ export async function payeeAccount(
     status: b.status, itemCount: (b.items ?? []).length, photos: b.photos ?? [], discountReason: b.discountReason,
   }));
   const payments = await listPayments(access, clientId, { payeeId: String(payee._id), page: input.paymentPage, limit: input.limit });
-  return { payee: payeeView(payee), balance: byPayee.get(String(payee._id)) ?? emptyTotals(), bills: asPage(billViews, billTotal, bp), payments };
+
+  // The whole account (not one page): by site, the materials bought, and what can be paid per site
+  const counted = { $in: ["$status", ["open", "paid"]] };
+  const [siteRows, materialRows, openBills] = await Promise.all([
+    Bill.aggregate([
+      { $match: billMatch },
+      {
+        $group: {
+          _id: "$projectId",
+          billed: { $sum: { $cond: [counted, "$total", 0] } },
+          paid: { $sum: { $cond: [counted, "$paid", 0] } },
+          due: { $sum: { $cond: [{ $eq: ["$status", "open"] }, { $subtract: [{ $subtract: ["$total", "$discount"] }, { $add: ["$held", "$paid"] }] }, 0] } },
+        },
+      },
+    ]) as Promise<Array<{ _id: Types.ObjectId; billed: number; paid: number; due: number }>>,
+    Bill.aggregate([
+      { $match: { ...billMatch, status: { $in: ["open", "paid"] } } },
+      { $unwind: "$items" },
+      { $group: { _id: { name: "$items.name", unit: "$items.unit" }, qty: { $sum: { $ifNull: ["$items.qty", 0] } }, amount: { $sum: "$items.amount" } } },
+      { $sort: { amount: -1 } },
+    ]) as Promise<Array<{ _id: { name: string; unit?: string }; qty: number; amount: number }>>,
+    Bill.find({ ...billMatch, status: "open", kind: "material" }).select("projectId total discount held paid items.batchId").lean() as unknown as Promise<Array<Doc<IBill>>>,
+  ]);
+  const names = new Map<string, string | undefined>(projectName);
+  const missing = siteRows.map((r) => String(r._id)).filter((i) => !names.has(i));
+  if (missing.length) {
+    const more = (await Projects.find({ _id: { $in: missing.map(oid) } }).select("name").lean()) as unknown as Array<{ _id: Types.ObjectId; name?: string }>;
+    more.forEach((x) => names.set(String(x._id), x.name));
+  }
+  const dueBySite: SiteDue[] = siteRows
+    .map((r) => ({ projectId: String(r._id), projectName: names.get(String(r._id)), billed: r.billed, paid: r.paid, due: r.due }))
+    .sort((a, b) => b.due - a.due);
+  const materials: MaterialBought[] = materialRows.map((r) => ({ name: r._id.name, unit: r._id.unit, qty: r.qty, amount: r.amount }));
+  const targets = new Map<string, PayTarget>();
+  for (const b of openBills) {
+    const key = String(b.projectId);
+    const t = targets.get(key) ?? { projectId: key, projectName: names.get(key), due: 0, batchIds: [] };
+    t.due += b.total - b.discount - b.held - b.paid;
+    for (const i of b.items ?? []) if (i.batchId && !t.batchIds.includes(String(i.batchId))) t.batchIds.push(String(i.batchId));
+    targets.set(key, t);
+  }
+  const payTargets = [...targets.values()].filter((t) => t.due > 0 && t.batchIds.length > 0).sort((a, b) => b.due - a.due);
+  return { payee: payeeView(payee), balance: byPayee.get(String(payee._id)) ?? emptyTotals(), dueBySite, materials, payTargets, bills: asPage(billViews, billTotal, bp), payments };
 }
 
 /** Owner or admin: name, phone and UPI id */

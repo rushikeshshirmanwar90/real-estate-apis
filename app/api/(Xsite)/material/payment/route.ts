@@ -38,6 +38,7 @@ import {
   type SyncResult,
 } from "@/lib/services/orderSiteSync";
 import { logger } from "@/lib/utils/logger";
+import { PAYMENT_METHODS } from "@/lib/models/Xsite/PayeePayment";
 import {
   billOf,
   ConflictError,
@@ -50,6 +51,13 @@ import {
   type StoredProject,
   unchangedSince,
 } from "@/lib/services/materialStock";
+
+const cleanText = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 300) : undefined);
+const cleanDate = (v: unknown) => {
+  if (typeof v !== "string" && typeof v !== "number") return undefined;
+  const d = new Date(v);
+  return Number.isNaN(+d) || d.getTime() > Date.now() + 24 * 60 * 60 * 1000 ? undefined : d;
+};
 
 // POST /api/material/payment
 // Records a vendor payment against one or more material batches (variants of a
@@ -410,6 +418,11 @@ const postMaterialPayment = async (request: NextRequest) => {
         clientId,
         batchIds: materialIds,
         amount: appliedAmount,
+        // How, when and which reference the payment sheet sends (old apps send none: "other", today)
+        method: PAYMENT_METHODS.includes(body?.method) ? body.method : undefined,
+        note: cleanText(body?.note),
+        reference: cleanText(body?.reference),
+        date: cleanDate(body?.paymentDate),
         userId: (session as { loginUserId?: string }).loginUserId,
         requestId: typeof body?.requestId === "string" ? body.requestId : undefined,
       });
