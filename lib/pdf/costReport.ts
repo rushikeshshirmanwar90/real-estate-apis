@@ -595,7 +595,7 @@ function contractorBody(rows: ContractorRow[]): string {
         </div>
         <div class="contract-progress">${rowBar(paidPct)}<span>${Math.round(paidPct)}% paid</span></div>
         <div class="contract-figures">
-          <div><div class="label">${c.cost !== null ? "Cost (approved)" : "Contract"}</div><div class="value num">${inr(costOf(c))}</div></div>
+          <div><div class="label">${c.cost === null ? "Contract" : c.works.length > 0 ? "Cost (approved)" : "Cost (work done)"}</div><div class="value num">${inr(costOf(c))}</div></div>
           <div><div class="label">Paid</div><div class="value num paid">${inr(c.totalPaid)}</div></div>
           <div><div class="label">${remaining < 0 ? "Paid over contract" : "Remaining"}</div>
             <div class="value num${remaining < 0 ? " over" : remaining === 0 ? " paid" : ""}">${remaining === 0 && costOf(c) > 0 ? "Paid in full" : inr(Math.abs(remaining))}</div></div>
@@ -607,7 +607,7 @@ function contractorBody(rows: ContractorRow[]): string {
     .join("");
 
   return figures([
-    { label: approvedMode ? "Cost (approved work)" : "Contract total", value: inrWhole(contractTotal), note: `${rows.length} contract${rows.length === 1 ? "" : "s"}` },
+    { label: approvedMode ? "Cost" : "Contract total", value: inrWhole(contractTotal), note: `${rows.length} contract${rows.length === 1 ? "" : "s"}` },
     { label: "Paid", value: inrWhole(paidTotal), note: `${Math.round(pct(paidTotal, contractTotal))}% of the total` },
     { label: remainingTotal < 0 ? "Paid over" : approvedMode ? "Due" : "Remaining", value: inrWhole(Math.abs(remainingTotal)) },
   ]) + `<div class="section"><h2>Contracts</h2><span>Bar shows how much of each contract is paid</span></div>${cards}`;
