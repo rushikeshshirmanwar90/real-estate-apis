@@ -1,11 +1,12 @@
 import { OtherSection } from "@/lib/models/OtherSection";
 import { MiniSection } from "@/lib/models/MiniSection";
+import { slabNames } from "@/lib/services/slabNames";
 import { recordAccessError } from "@/lib/auth/session";
 import { NextRequest, NextResponse } from "next/server";
 import { checkValidClient, authStatus, type Session } from "@/lib/auth";
 import connect from "@/lib/db";
 import { ConstructionTracker } from "@/lib/models/Xsite/construction-tracker";
-import { average, recalculatePhases, statusForProgress } from "@/lib/utils/constructionTracker";
+import { average, slabProgress, statusForProgress } from "@/lib/utils/constructionTracker";
 
 export const PATCH = async (req: NextRequest) => {
   let session: Session;
@@ -30,6 +31,17 @@ export const PATCH = async (req: NextRequest) => {
     if (!miniSectionId || !phaseId) {
       return NextResponse.json(
         { success: false, message: "miniSectionId and phaseId are required" },
+        { status: 400 }
+      );
+    }
+
+    const isPct = (n: unknown) => typeof n === "number" && n >= 0 && n <= 100;
+    if (
+      (progress !== undefined && !isPct(progress)) ||
+      (Array.isArray(subPhases) && subPhases.some((u: any) => u?.progress != null && !isPct(u.progress)))
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Progress must be a number from 0 to 100" },
         { status: 400 }
       );
     }
@@ -71,7 +83,8 @@ export const PATCH = async (req: NextRequest) => {
       phase.progress = progress;
     }
 
-    tracker.overallProgress = recalculatePhases(tracker.phases as any[]);
+    const slabName = (await slabNames([miniSectionId])).get(miniSectionId) ?? tracker.sectionName;
+    tracker.overallProgress = slabProgress(slabName, tracker.phases as any[]);
     await tracker.save();
 
     return NextResponse.json(

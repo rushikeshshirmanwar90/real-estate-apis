@@ -4,8 +4,7 @@ import { authStatus } from "@/lib/auth";
 import { requireCustomer } from "@/lib/auth/customer";
 import { Projects } from "@/lib/models/Project";
 import { Client } from "@/lib/models/super-admin/Client";
-import { ConstructionTracker } from "@/lib/models/Xsite/construction-tracker";
-import { getOwnedProjectIds } from "@/lib/services/customerProperties";
+import { getOwnedProjectIds, getProjectProgress } from "@/lib/services/customerProperties";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
 import { isValidObjectId } from "@/lib/utils/validation";
 import { logger } from "@/lib/utils/logger";
@@ -38,16 +37,12 @@ export const GET = async (req: NextRequest) => {
       .lean()) as any;
     if (!project) return errorResponse("Project not found", 404);
 
-    const [builder, trackers] = await Promise.all([
+    const [builder, overallProgress] = await Promise.all([
       project.clientId
         ? (Client.findById(project.clientId).select("name phoneNumber email logo").lean() as Promise<any>)
         : Promise.resolve(null),
-      ConstructionTracker.find({ projectId: id }).select("overallProgress").lean() as Promise<any[]>,
+      getProjectProgress(id),
     ]);
-
-    const overallProgress = trackers.length
-      ? Math.round(trackers.reduce((s, t) => s + (Number(t.overallProgress) || 0), 0) / trackers.length)
-      : null;
 
     return successResponse(
       {

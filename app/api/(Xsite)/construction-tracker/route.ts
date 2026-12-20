@@ -1,11 +1,12 @@
 import { OtherSection } from "@/lib/models/OtherSection";
 import { MiniSection } from "@/lib/models/MiniSection";
+import { slabNames } from "@/lib/services/slabNames";
 import { projectAccessError, recordAccessError } from "@/lib/auth/session";
 import { NextRequest, NextResponse } from "next/server";
 import { checkValidClient, authStatus, type Session } from "@/lib/auth";
 import connect from "@/lib/db";
 import { ConstructionTracker } from "@/lib/models/Xsite/construction-tracker";
-import { buildPhase, buildPhases, recalculatePhases, SLAB_WORK_SUB_PHASES } from "@/lib/utils/constructionTracker";
+import { buildPhase, buildPhases, slabProgress, SLAB_WORK_SUB_PHASES } from "@/lib/utils/constructionTracker";
 
 export const GET = async (req: NextRequest) => {
   let session: Session;
@@ -47,6 +48,11 @@ export const GET = async (req: NextRequest) => {
         );
       }
 
+      // Counted here, so records saved by the old rule read correctly too
+      const names = await slabNames([miniSectionId]);
+      const slabName = names.get(miniSectionId) ?? (tracker as any).sectionName;
+      (tracker as any).overallProgress = slabProgress(slabName, (tracker as any).phases);
+
       return NextResponse.json(
         { success: true, message: "Construction tracker fetched successfully", data: tracker },
         { status: 200 }
@@ -57,6 +63,11 @@ export const GET = async (req: NextRequest) => {
         projectId: String(projectId),
         sectionName: String(sectionName),
       }).lean();
+
+      const names = await slabNames(trackers.map((t: any) => String(t.miniSectionId)));
+      for (const t of trackers as any[]) {
+        t.overallProgress = slabProgress(names.get(String(t.miniSectionId)) ?? t.sectionName, t.phases);
+      }
 
       return NextResponse.json(
         { success: true, message: "Construction trackers fetched successfully", data: trackers },
@@ -111,6 +122,8 @@ export const POST = async (req: NextRequest) => {
     }
 
     let tracker = await ConstructionTracker.findOne({ miniSectionId });
+    // The slab's own name picks the phase list: apps send the building's name
+    const slabName = (await slabNames([miniSectionId])).get(miniSectionId) ?? sectionName;
 
     if (!tracker) {
       try {
@@ -120,7 +133,7 @@ export const POST = async (req: NextRequest) => {
           projectName,
           sectionName,
           overallProgress: 0,
-          phases: buildPhases(sectionName),
+          phases: buildPhases(slabName),
         });
       } catch (createError: any) {
         // Two near-simultaneous creates for the same mini-section — re-fetch the winner.
@@ -139,7 +152,7 @@ export const POST = async (req: NextRequest) => {
       );
     }
 
-    tracker.overallProgress = recalculatePhases(tracker.phases as any[]);
+    tracker.overallProgress = slabProgress(slabName, tracker.phases as any[]);
     await tracker.save();
 
     return NextResponse.json(
@@ -205,7 +218,8 @@ export const PUT = async (req: NextRequest) => {
     }
 
     tracker.phases.push(newPhase as any);
-    tracker.overallProgress = recalculatePhases(tracker.phases as any[]);
+    const slabName = (await slabNames([miniSectionId])).get(miniSectionId) ?? tracker.sectionName;
+    tracker.overallProgress = slabProgress(slabName, tracker.phases as any[]);
     await tracker.save();
 
     return NextResponse.json(

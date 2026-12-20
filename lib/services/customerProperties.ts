@@ -12,6 +12,7 @@ import { Projects } from "@/lib/models/Project";
 import { RowHouse } from "@/lib/models/RowHouse";
 import { MiniSection } from "@/lib/models/Xsite/mini-section";
 import { ConstructionTracker } from "@/lib/models/Xsite/construction-tracker";
+import { slabProgress, wholePct } from "@/lib/utils/constructionTracker";
 
 export interface BuildingProgress {
   /** 0–100, average over the building's work stages; null when nothing is tracked yet */
@@ -62,14 +63,14 @@ export const getBuildingProgress = async (buildingIds: string[]): Promise<Map<st
   if (buildingIds.length === 0) return result;
 
   const miniSections = (await MiniSection.find({ "mainSectionDetails.sectionId": { $in: buildingIds } })
-    .select("_id mainSectionDetails.sectionId isCompleted")
+    .select("_id name mainSectionDetails.sectionId isCompleted")
     .lean()) as any[];
   if (miniSections.length === 0) return result;
 
   const trackers = (await ConstructionTracker.find({
     miniSectionId: { $in: miniSections.map((m) => String(m._id)) },
   })
-    .select("miniSectionId overallProgress updatedAt")
+    .select("miniSectionId phases.name phases.progress updatedAt")
     .lean()) as any[];
   const trackerByMini = new Map(trackers.map((t) => [String(t.miniSectionId), t]));
 
@@ -77,7 +78,7 @@ export const getBuildingProgress = async (buildingIds: string[]): Promise<Map<st
   for (const ms of miniSections) {
     const buildingId = String(ms.mainSectionDetails?.sectionId);
     const tracker = trackerByMini.get(String(ms._id));
-    const pct = ms.isCompleted ? 100 : typeof tracker?.overallProgress === "number" ? tracker.overallProgress : 0;
+    const pct = ms.isCompleted ? 100 : slabProgress(ms.name, tracker?.phases);
     const agg = sums.get(buildingId) || { sum: 0, count: 0, done: 0, last: 0 };
     agg.sum += pct;
     agg.count += 1;
@@ -88,13 +89,31 @@ export const getBuildingProgress = async (buildingIds: string[]): Promise<Map<st
 
   for (const [buildingId, agg] of sums) {
     result.set(buildingId, {
-      overallProgress: agg.count ? roundPct(agg.sum / agg.count) : null,
+      overallProgress: agg.count ? wholePct(agg.sum, agg.count) : null,
       stagesTotal: agg.count,
       stagesCompleted: agg.done,
       lastUpdatedAt: agg.last ? new Date(agg.last).toISOString() : null,
     });
   }
   return result;
+};
+
+/** Average over the project's slabs, by the same rule as a building; null when it has none */
+export const getProjectProgress = async (projectId: string): Promise<number | null> => {
+  const slabs = (await MiniSection.find({ $or: [{ "projectDetails.projectId": projectId }, { projectId }] })
+    .select("_id name isCompleted")
+    .lean()) as any[];
+  if (slabs.length === 0) return null;
+
+  const trackers = (await ConstructionTracker.find({ miniSectionId: { $in: slabs.map((s) => String(s._id)) } })
+    .select("miniSectionId phases.name phases.progress")
+    .lean()) as any[];
+  const trackerBySlab = new Map(trackers.map((t) => [String(t.miniSectionId), t]));
+  const sum = slabs.reduce(
+    (total, s) => total + (s.isCompleted ? 100 : slabProgress(s.name, trackerBySlab.get(String(s._id))?.phases)),
+    0
+  );
+  return wholePct(sum, slabs.length);
 };
 
 const EMPTY_PROGRESS: BuildingProgress = { overallProgress: null, stagesTotal: 0, stagesCompleted: 0, lastUpdatedAt: null };
@@ -241,7 +260,7 @@ export const getSectionProgress = async (sectionId: string): Promise<SectionProg
 
   const trackers = miniSections.length
     ? ((await ConstructionTracker.find({ miniSectionId: { $in: miniSections.map((m) => String(m._id)) } })
-        .select("miniSectionId overallProgress updatedAt phases._id phases.name phases.order phases.status phases.progress phases.subPhases.name phases.subPhases.status phases.subPhases.progress")
+        .select("miniSectionId updatedAt phases._id phases.name phases.order phases.status phases.progress phases.subPhases.name phases.subPhases.status phases.subPhases.progress")
         .lean()) as any[])
     : [];
   const trackerByMini = new Map(trackers.map((t) => [String(t.miniSectionId), t]));
@@ -270,7 +289,7 @@ export const getSectionProgress = async (sectionId: string): Promise<SectionProg
       name: ms.name,
       isCompleted: !!ms.isCompleted,
       // Same rule as getBuildingProgress, so the stage list adds up to the ring
-      progress: ms.isCompleted ? 100 : roundPct(Number(tracker?.overallProgress) || 0),
+      progress: ms.isCompleted ? 100 : slabProgress(ms.name, rawPhases),
       currentPhase: !ms.isCompleted && current?.name ? current.name : null,
       lastUpdatedAt: updated ? new Date(updated).toISOString() : null,
       phases,

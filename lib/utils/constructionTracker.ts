@@ -89,7 +89,24 @@ export const average = (values: number[]): number =>
 export const statusForProgress = (progress: number): string =>
   progress >= 100 ? "COMPLETED" : progress <= 0 ? "NOT_STARTED" : "IN_PROGRESS";
 
-// Recomputes and returns the overall average progress across a mini-section's own
-// phases — call after mutating any phase's progress, then assign tracker.overallProgress.
-export const recalculatePhases = (phases: any[]): number =>
-  average(phases.map((p) => p.progress));
+const clampPct = (n: unknown): number => Math.min(100, Math.max(0, Number(n) || 0));
+
+// The average of `count` percentages as a whole number. Rounding never turns
+// "almost done" into 100.
+export const wholePct = (sum: number, count: number): number => {
+  if (count <= 0) return 0;
+  const pct = Math.round(sum / count);
+  return pct >= 100 && sum < count * 100 ? 99 : pct;
+};
+
+// A slab's % out of ALL its stages: the saved phases plus the template phases not
+// added yet (a tracker only holds the phases started so far). `slabName` picks the
+// template. Mirrors Xsite/utils/workProgress.ts.
+export const slabProgress = (slabName: string, phases: { name?: string; progress?: number }[] = []): number => {
+  const saved = new Set(phases.map((p) => String(p.name || "").toLowerCase()));
+  const notAdded = phaseNamesForSection(slabName || "").filter((n) => !saved.has(n.toLowerCase())).length;
+  return wholePct(
+    phases.reduce((sum, p) => sum + clampPct(p.progress), 0),
+    phases.length + notAdded
+  );
+};
