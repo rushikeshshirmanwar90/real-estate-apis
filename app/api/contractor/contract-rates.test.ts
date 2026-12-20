@@ -334,3 +334,34 @@ describe("closing", () => {
     expect(bill.discountReason).toMatch(/Settled in cash talk/);
   });
 });
+
+describe("a work bill entered as an amount", () => {
+  it("keeps the amount typed and works out the quantity from the rate", async () => {
+    const res = await send([{ workItemId: slab, amount: 100_000 }]); // ₹1,000 at ₹180 = 5.56 sqft
+    expect(res.status).toBe(201);
+    const [b] = await bills();
+    expect(b.items[0]).toMatchObject({ qty: 5.56, amount: 100_000, sentAmount: 100_000 });
+    expect(b.total).toBe(100_000);
+    const list = await call(listBills, "GET", `/api/contractor/${contractId}/bills`, undefined, { params: Promise.resolve({ id: contractId }) });
+    const w = list.body.data.summary.works.find((x: any) => x.id === slab);
+    expect([w.billedQty, w.billedAmount]).toEqual([5.56, 100_000]);
+    expect(list.body.data.summary.toBeBilled).toBe(150_000_000 - 100_000);
+  });
+
+  it("the approver corrects the amount; both numbers are kept", async () => {
+    await send([{ workItemId: slab, amount: 27_000_000 }]);
+    const [b] = await bills();
+    const res = await answer(String(b._id), { action: "approve", corrections: [{ workItemId: slab, amount: 25_200_000 }] });
+    expect(res.status).toBe(200);
+    const [after] = await bills();
+    expect(after.items[0]).toMatchObject({ qty: 1400, amount: 25_200_000, sentQty: 1500, sentAmount: 27_000_000 });
+    expect((await readContract()).workItems[0].billedQty).toBe(1400);
+  });
+
+  it("refuses more than the plan has left", async () => {
+    const res = await send([{ workItemId: slab, amount: 90_100_000 }]); // the work is ₹9,00,000
+    expect(res.status).toBe(409);
+    expect(await bills()).toEqual([]);
+  });
+});
+

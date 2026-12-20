@@ -441,9 +441,11 @@ const LaborSchema = new Schema(
       required: false,
     },
     
+    // Optional: the form leaves it empty
     description: {
       type: String,
-      required: true,
+      required: false,
+      default: '',
     },
     
     workDate: {

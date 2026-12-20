@@ -58,7 +58,7 @@ const forSections = (c: ContractRow, ids: string[] | null): boolean => {
 };
 
 /**
- * The works a usage can be for: active contracts, active works. Names only, never a rate or an amount.
+ * The works a usage can be for: each active contract by its work type. Names only, never a rate or an amount.
  * `own` (a contractor's login) limits the list to his own contracts.
  */
 export async function worksForSection(projectId: string, sectionIds: string[] | null, own?: string): Promise<WorkChoice[]> {
@@ -71,11 +71,11 @@ export async function worksForSection(projectId: string, sectionIds: string[] | 
   const out: WorkChoice[] = [];
   for (const c of contracts) {
     const contractorName = names.get(String(c.staffId)) ?? "Contractor";
-    const works = (c.workItems ?? []).filter((w) => w.isActive !== false);
-    if (works.length === 0 && !(c.workItems ?? []).length) {
-      // a contract without rates: its type stands for the work
-      out.push({ contractId: String(c._id), name: c.contractType || "Contract", contractorName });
-    } else for (const w of works) out.push({ contractId: String(c._id), workItemId: String(w._id), name: w.name, contractorName });
+    const items = c.workItems ?? [];
+    // One choice for each contract, named by its work type (not by the items it has rates for).
+    // A contract whose works were all dropped has nothing to pick.
+    if (items.length && !items.some((w) => w.isActive !== false)) continue;
+    out.push({ contractId: String(c._id), name: c.contractType || "Contract", contractorName });
   }
   return out;
 }
@@ -98,7 +98,8 @@ export async function resolveWork(projectId: string, input: unknown): Promise<{ 
   if (!c) return { dropped: true };
   const contractorName = (await staffNames([c.staffId])).get(String(c.staffId)) ?? "Contractor";
   if (w.workItemId === undefined || w.workItemId === null || w.workItemId === "") {
-    if ((c.workItems ?? []).length) return { dropped: true };
+    const items = c.workItems ?? [];
+    if (items.length && !items.some((i) => i.isActive !== false)) return { dropped: true };
     return { work: { type: "contract", contractId: String(c._id), name: c.contractType || "Contract", contractorName } };
   }
   const item = (c.workItems ?? []).find((i) => String(i._id) === String(w.workItemId) && i.isActive !== false);

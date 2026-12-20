@@ -23,6 +23,7 @@ import {
   resolvePaymentAttribution,
   voidLedgerForSource,
 } from "@/lib/services/partnershipService";
+import { isCountOnly, laborCategoryOf, markCountOnly } from "@/lib/services/contractorLabor";
 
 // Helper function to check staff access to project
 async function checkStaffProjectAccess(req: NextRequest, projectId: string): Promise<NextResponse | null> {
@@ -46,6 +47,14 @@ async function checkStaffProjectAccess(req: NextRequest, projectId: string): Pro
   
   // Project found and accessible
   return null; // No error, proceed
+}
+
+// Marks the entries in a GET answer that show no amount (the amounts stay, for totals)
+async function withMarks(answer: any, projectId: string | null, entityType: string | null, entityId: string | null) {
+  if (!answer?.data?.laborEntries) return answer;
+  const project = projectId || (entityType === 'project' ? entityId : answer.data.entity?.projectId);
+  answer.data.laborEntries = await markCountOnly(answer.data.laborEntries, project);
+  return answer;
 }
 
 // POST - Add labor entries
@@ -163,14 +172,22 @@ export const POST = async (req: NextRequest) => {
         }
       }
 
-      if (!entry.type || !entry.category || !entry.count || !entry.perLaborCost) {
+      // With works, the money comes from approved work bills: the entry is attendance only.
+      // Whatever an older app sends as cost is not kept.
+      const countOnly = isCountOnly(entry.category, contractorRecords);
+      if (countOnly) {
+        entry.perLaborCost = 0;
+        entry.totalCost = 0;
+      }
+
+      if (!entry.type || !entry.category || !entry.count || (!countOnly && !entry.perLaborCost)) {
         return NextResponse.json(
           { success: false, message: "Invalid labor entry structure. Required: type, category, count, perLaborCost" },
           { status: 400 }
         );
       }
 
-      if (entry.count <= 0 || entry.perLaborCost <= 0) {
+      if (entry.count <= 0 || (!countOnly && entry.perLaborCost <= 0)) {
         return NextResponse.json(
           { success: false, message: "Count and perLaborCost must be greater than 0" },
           { status: 400 }
@@ -534,7 +551,7 @@ export const GET = async (req: NextRequest) => {
     const cachedData = await safeRedisGetCache(cacheKey);
     if (cachedData) {
       const cacheValue = JSON.parse(cachedData);
-      return NextResponse.json(cacheValue, { status: 200 });
+      return NextResponse.json(await withMarks(cacheValue, projectId, entityType, entityId), { status: 200 });
     }
 
     // Build query
@@ -688,7 +705,8 @@ export const GET = async (req: NextRequest) => {
     // Cache the response with 24-hour expiration
     await safeRedisSetCache(cacheKey, JSON.stringify(responseData), 'EX', 86400);
 
-    return NextResponse.json(responseData);
+    // Marked after caching: a contract may get works later
+    return NextResponse.json(await withMarks(JSON.parse(JSON.stringify(responseData)), projectId, entityType, entityId));
 
   } catch (error: any) {
     console.error('❌ Error retrieving labor entries:', error);
@@ -736,6 +754,20 @@ export const PUT = async (req: NextRequest) => {
     // Calculate new total cost if count or perLaborCost is being updated
     let currentEntity: any = null;
     let currentLabor: any = null;
+
+    // A contractor with works logs counts only: an edit can't put an amount on the entry
+    if (updates.perLaborCost !== undefined || updates.totalCost !== undefined) {
+      const found: any = await getEntityById(entityType, entityId);
+      const entry = found?.Labors?.find((labor: any) => labor._id.toString() === laborId);
+      const projectOfEntry = entityType === 'project' ? entityId : found?.projectId;
+      if (entry?.addedBy && projectOfEntry) {
+        const [marked] = await markCountOnly([{ addedBy: entry.addedBy, category: entry.category }], String(projectOfEntry));
+        if (marked.amountHidden) {
+          delete updates.perLaborCost;
+          delete updates.totalCost;
+        }
+      }
+    }
 
     if (updates.count !== undefined || updates.perLaborCost !== undefined) {
       currentEntity = await getEntityById(entityType, entityId);
@@ -1157,32 +1189,12 @@ async function recalculateContractorUsedAmount(projectId: string, staffId: strin
     const { Labor } = await import("@/lib/models/Xsite/Labor");
     const { Contractor } = await import("@/lib/models/Xsite/Contractor");
 
-    const PREDEFINED_CATEGORIES = [
-      'Civil / Structural Works',
-      'Electrical Works',
-      'Plumbing & Sanitary Works',
-      'Finishing Works',
-      'Mechanical & HVAC Works',
-      'Fire Fighting & Safety Works',
-      'External & Infrastructure Works',
-      'Waterproofing & Treatment Works',
-      'Site Management & Support Staff',
-      'Equipment Operators',
-      'Security & Housekeeping',
-      'RCC contractor',
-      'Other Works',
-    ];
-
     // Find all contracts for this staff member on this project
     const contracts = await Contractor.find({ projectId, staffId });
 
     for (const contract of contracts) {
-      const isPredefined = PREDEFINED_CATEGORIES.some(
-        c => c.toLowerCase() === contract.contractType.toLowerCase()
-      );
-
       // For custom contract types, map to "Other Works" category in Labor records
-      const laborCategory = isPredefined ? contract.contractType : 'Other Works';
+      const laborCategory = laborCategoryOf(contract.contractType);
 
       const activeEntries = await Labor.find({
         projectId,

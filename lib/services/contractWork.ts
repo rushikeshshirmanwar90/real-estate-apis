@@ -11,7 +11,7 @@ import { addDiscount, applyAdvances, approveWorkBill, createBill, MoneyError, re
 import { ensurePayee } from "@/lib/services/money/mirror";
 import { approvedMessage, notifyBillSent, notifyContractor } from "@/lib/services/contractNotify";
 import {
-  amountOf, buildWorkItem, buildWorkItems, contractTotal, qtyOf, retentionOf, round2, workBillLines,
+  amountOf, qtyForAmount, buildWorkItem, buildWorkItems, contractTotal, qtyOf, retentionOf, round2, workBillLines,
   ContractRateError, type BillLine, type WorkInput, type WorkItemData,
 } from "@/lib/services/contractRates";
 
@@ -352,8 +352,16 @@ export async function approveBill(input: ApproveInput): Promise<{ bill: IBill & 
       if (!Number.isInteger(amount) || amount <= 0) throw new MoneyError(400, `The amount for "${i.name}" must be a whole number of paise, above 0.`);
       return { item: i, qty: 1, amount, unit, rate: 0 };
     }
-    const qty = fix?.qty === undefined ? (i.qty as number) : qtyOf(fix.qty, `The quantity of "${i.name}"`);
-    return { item: i, qty, amount: amountOf(unit, i.rate as number, qty), unit, rate: i.rate as number };
+    const rate = i.rate as number;
+    // A corrected amount wins and gives the quantity; a corrected quantity gives the amount; no correction keeps what was sent
+    if (fix?.amount !== undefined) {
+      const amount = Number(fix.amount);
+      if (!Number.isInteger(amount) || amount <= 0) throw new MoneyError(400, `The amount for "${i.name}" must be a whole number of paise, above 0.`);
+      return { item: i, qty: qtyForAmount({ name: i.name, rate }, amount), amount, unit, rate };
+    }
+    if (fix?.qty === undefined) return { item: i, qty: i.qty as number, amount: i.amount, unit, rate };
+    const qty = qtyOf(fix.qty, `The quantity of "${i.name}"`);
+    return { item: i, qty, amount: amountOf(unit, rate, qty), unit, rate };
   });
   for (const c of input.corrections ?? []) {
     if (!bill.items.some((i) => String(i.workItemId) === String(c.workItemId))) throw new MoneyError(400, "A correction is for a work that is not in this bill.");
@@ -518,11 +526,13 @@ export interface ContractSummary {
   works: Array<{ id: string; name: string; unit: string; rate: number; qty: number; amount: number; billedQty: number; billedAmount: number; percent: number; isActive: boolean; closedQty: number; materialCost: number }>;
   /** paise: material used in this contract's sections with no work chosen, so a low material cost isn't trusted by mistake (Step 19) */
   materialNoWork: number;
+  /** paise: material recorded for this contract's work type as a whole, so it is in no single work's material */
+  materialContract: number;
 }
 
 /** The contractor himself doesn't see what the owner spends on material for his work (Step 19) */
 export const withoutMaterial = (s: ContractSummary): ContractSummary => ({
-  ...s, materialNoWork: 0, works: s.works.map((w) => ({ ...w, materialCost: 0 })),
+  ...s, materialNoWork: 0, materialContract: 0, works: s.works.map((w) => ({ ...w, materialCost: 0 })),
 });
 
 export async function contractSummary(contractId: unknown): Promise<ContractSummary> {
@@ -542,9 +552,12 @@ export async function contractSummary(contractId: unknown): Promise<ContractSumm
   const sections = [...((c as unknown as { sectionIds?: string[] }).sectionIds ?? []), ...((c as unknown as { sectionId?: string }).sectionId ? [(c as unknown as { sectionId: string }).sectionId] : [])].map(String);
   const paise = (rows: typeof usedRows) => Math.round(rows.reduce((t, r) => t + (Number(r.totalCost) || 0), 0) * 100);
   const materialNoWork = paise(usedRows.filter((r) => !r.work && (sections.length === 0 || sections.includes(String(r.sectionId)))));
+  const materialContract = paise(usedRows.filter((r) => String(r.work?.contractId) === String(contractId) && !r.work?.workItemId));
   const works = (c.workItems ?? []).map((w) => {
     const materialCost = paise(usedRows.filter((r) => r.work?.workItemId && String(r.work.workItemId) === String(w._id)));
-    const billedAmount = w.unit === "fixed" ? w.billedQty : Math.round(w.rate * w.billedQty);
+    // What the bills really say (waiting or approved), not quantity × today's rate
+    const billedAmount = sum(bills.filter((b) => b.status !== "rejected" && b.status !== "void"), (b) =>
+      (b.items ?? []).filter((i) => String(i.workItemId) === String(w._id)).reduce((t, i) => t + i.amount, 0));
     const base = w.unit === "fixed" ? w.amount : w.qty;
     return {
       id: String(w._id), name: w.name, unit: w.unit, rate: w.rate, qty: w.qty, amount: w.amount, billedQty: w.billedQty ?? 0, billedAmount,
@@ -558,6 +571,6 @@ export async function contractSummary(contractId: unknown): Promise<ContractSumm
     advance: Math.max(0, paid - (approved - held - discount)),
     toBeBilled: active.reduce((s, w) => s + Math.max(0, w.amount - w.billedAmount), 0),
     waitingApproval: sum(bills.filter((b) => b.status === "submitted"), (b) => b.total),
-    works, materialNoWork,
+    works, materialNoWork, materialContract,
   };
 }

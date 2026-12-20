@@ -12,6 +12,7 @@ import { ClientSession, Types } from "mongoose";
 import connect from "@/lib/db";
 import { Bill, BILL_KINDS, type BillKind, type IBill, type IBillItem } from "@/lib/models/Xsite/Bill";
 import { Payee } from "@/lib/models/Xsite/Payee";
+import { Projects } from "@/lib/models/Project";
 import {
   PAYMENT_METHODS,
   PayeePayment,
@@ -107,6 +108,10 @@ async function updateOneBill(
   if (result && "value" in (result as object) && !("clientId" in (result as object))) return (result as { value: Doc<IBill> | null }).value;
   return result as Doc<IBill> | null;
 }
+
+/** Changes the project's Spent (rupees) by `paise`, for work bills counted in it */
+const addToSpent = (projectId: Types.ObjectId, paise: number, session: ClientSession) =>
+  Projects.updateOne({ _id: projectId }, { $inc: { spent: paise / 100 } }, { session });
 
 /** Adds `amount` to a bill's paid, only while that stays within the due */
 const payBillUpdate = (amount: number) => [
@@ -248,13 +253,18 @@ export async function addDiscount(input: {
   const reason = reasonOf(input.reason);
   await connect();
 
-  const updated = await updateOneBill(
-    { _id: billId, clientId, status: "open", $expr: { $gte: [DUE, amount] } },
-    [
-      { $set: { discount: { $add: ["$discount", amount] }, discountReason: reason, updatedAt: new Date() } },
-      { $set: { status: { $cond: [{ $eq: [DUE, 0] }, "paid", "$status"] } } },
-    ]
-  );
+  const updated = await requireTransaction(async (session) => {
+    const changed = await updateOneBill(
+      { _id: billId, clientId, status: "open", $expr: { $gte: [DUE, amount] } },
+      [
+        { $set: { discount: { $add: ["$discount", amount] }, discountReason: reason, updatedAt: new Date() } },
+        { $set: { status: { $cond: [{ $eq: [DUE, 0] }, "paid", "$status"] } } },
+      ],
+      session
+    );
+    if (changed?.inSpent) await addToSpent(changed.projectId, -amount, session);
+    return changed;
+  });
   if (!updated) {
     const bill = (await Bill.findOne({ _id: billId, clientId }).lean()) as Doc<IBill> | null;
     if (!bill) throw new MoneyError(404, "Bill not found.");
@@ -286,6 +296,7 @@ export async function voidBill(input: {
       [{ $set: { status: "void", voidReason: reason, updatedAt: new Date() } }],
       session
     );
+    if (updated?.inSpent) await addToSpent(updated.projectId, -(updated.total - updated.discount), session);
     if (updated) {
       await PaymentCommitment.updateMany(
         { billId, status: { $ne: "resolved" } },
@@ -351,18 +362,26 @@ export async function approveWorkBill(input: {
   if (held > total) throw new MoneyError(400, "The held amount can't be more than the bill.");
   const sentTotal = bill.sentTotal ?? bill.total;
 
-  const updated = await updateOneBill(
-    { _id: billId, clientId, kind: "work", status: "submitted" },
-    [
-      {
-        $set: {
-          items: input.items, total, held, sentTotal, status: "open",
-          approvedBy: Types.ObjectId.isValid(input.actor.id) ? new Types.ObjectId(input.actor.id) : null,
-          approvedAt: new Date(), updatedAt: new Date(),
+  // An older contract's opening bill is for work already logged as labor, which Spent has counted
+  const inSpent = !bill.sourceKey?.startsWith("migrate:");
+
+  const updated = await requireTransaction(async (session) => {
+    const changed = await updateOneBill(
+      { _id: billId, clientId, kind: "work", status: "submitted" },
+      [
+        {
+          $set: {
+            items: input.items, total, held, sentTotal, status: "open", inSpent,
+            approvedBy: Types.ObjectId.isValid(input.actor.id) ? new Types.ObjectId(input.actor.id) : null,
+            approvedAt: new Date(), updatedAt: new Date(),
+          },
         },
-      },
-    ]
-  );
+      ],
+      session
+    );
+    if (changed && inSpent) await addToSpent(changed.projectId, total, session);
+    return changed;
+  });
   if (!updated) throw new MoneyError(409, "The bill was approved or changed at the same moment. Check it and try again.");
   return { bill: updated };
 }

@@ -8,6 +8,7 @@ import { approveBill, rejectBill } from "@/lib/services/contractWork";
 import { answerFor, callerOf } from "@/lib/services/money/contractRoute";
 import { withRequestId } from "@/lib/services/money/requestLog";
 import { readBody } from "@/lib/services/money/routeHelpers";
+import { invalidateCachePattern, safeRedisDelCache } from "@/lib/utils/redis-helpers";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
 
 type Ctx = { params: Promise<{ id: string; billId: string }> };
@@ -27,6 +28,8 @@ const answerBill = async (req: NextRequest, { params }: Ctx) => {
         overPlanReason: typeof body.overPlanReason === "string" ? body.overPlanReason : undefined,
         actor: caller.actor,
       });
+      await safeRedisDelCache(`project:${bill.projectId}`);
+      await invalidateCachePattern("projects:*");
       return successResponse({ bill, advanceUsed }, "Work bill approved");
     }
     if (body.action === "reject") {

@@ -48,6 +48,7 @@ export interface IBill {
   status: BillStatus;
   /** Unique per company: the same purchase never creates two bills */
   sourceKey?: string;
+  inSpent?: boolean;
   voidReason?: string;
   discountReason?: string;
   /** Work bills: why it was rejected, who approved it and when, the note and place the sender wrote */
@@ -102,6 +103,8 @@ const BillSchema = new Schema<IBill>(
     paid: { type: Number, default: 0, validate: wholePaise },
     status: { type: String, enum: BILL_STATUSES, default: "open", required: true },
     sourceKey: { type: String },
+    /** An approved work bill whose amount (less discount) is counted in the project's Spent */
+    inSpent: { type: Boolean },
     voidReason: { type: String, trim: true, maxlength: 500 },
     discountReason: { type: String, trim: true, maxlength: 500 },
     rejectReason: { type: String, trim: true, maxlength: 500 },

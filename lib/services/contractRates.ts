@@ -99,7 +99,7 @@ export interface WorkItemRef extends WorkItemData {
 export interface BillLineInput {
   workItemId: unknown;
   qty?: unknown;
-  /** fixed works only, paise */
+  /** paise: the money for this work. With a rate, the quantity is worked out from it */
   amount?: unknown;
 }
 export interface BillLine {
@@ -126,7 +126,19 @@ export function workBillLines(works: WorkItemRef[], lines: BillLineInput[]): Bil
       const amount = wholePaise(line.amount, `amount for "${work.name}"`);
       return { workItemId: work._id, name: work.name, unit: work.unit, qty: 1, rate: 0, amount };
     }
+    // Entered as money: that amount is what is billed, and the quantity is amount ÷ rate (for the plan and progress)
+    if (line.amount !== undefined && line.amount !== null) {
+      const amount = wholePaise(line.amount, `amount for "${work.name}"`);
+      return { workItemId: work._id, name: work.name, unit: work.unit, qty: qtyForAmount(work, amount), rate: work.rate, amount };
+    }
     const qty = qtyOf(line.qty, `The quantity of "${work.name}"`);
     return { workItemId: work._id, name: work.name, unit: work.unit, qty, rate: work.rate, amount: amountOf(work.unit, work.rate, qty) };
   });
+}
+
+/** The quantity an amount stands for at a rate, to 2 decimals */
+export function qtyForAmount(work: { name: string; rate: number }, amount: number): number {
+  const qty = work.rate > 0 ? Math.round((amount / work.rate) * 100) / 100 : 0;
+  if (!(qty > 0)) throw new ContractRateError(`The amount for "${work.name}" is too small for its rate.`);
+  return qty;
 }

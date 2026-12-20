@@ -87,27 +87,30 @@ beforeEach(async () => {
 });
 
 describe("GET /api/contractor/works", () => {
-  it("lists only this section's works (and whole-project ones), with no rate or amount", async () => {
+  it("lists this section's contracts (and whole-project ones) by work type, with no rate or amount", async () => {
     await mkContract(SURESH, [], [{ name: "Painting", unit: "sqft", rate: 1000, qty: 10 }], "Painting");
     const res = await list(TOWER_A);
     expect(res.status).toBe(200);
     const names = res.body.data.map((w: any) => w.name).sort();
-    expect(names).toEqual(["Painting", "Plaster", "Slab"]);
-    for (const w of res.body.data) expect(Object.keys(w).sort()).toEqual(["contractId", "contractorName", "name", "workItemId"]);
+    expect(names).toEqual(["Civil Work", "Painting"]);
+    for (const w of res.body.data) expect(Object.keys(w).sort()).toEqual(["contractId", "contractorName", "name"]);
     expect(JSON.stringify(res.body)).not.toMatch(/rate|amount|3500|18000/);
   });
 
-  it("leaves out completed contracts and dropped works", async () => {
+  it("leaves out completed contracts and contracts whose works are all dropped", async () => {
     await col("contractors").updateOne({ _id: new Types.ObjectId(ravi) }, { $set: { "workItems.1.isActive": false } });
-    expect((await list(TOWER_A)).body.data.map((w: any) => w.name)).toEqual(["Plaster"]);
+    expect((await list(TOWER_A)).body.data.map((w: any) => w.name)).toEqual(["Civil Work"]);
+    await col("contractors").updateOne({ _id: new Types.ObjectId(ravi) }, { $set: { "workItems.0.isActive": false } });
+    expect((await list(TOWER_A)).body.data).toEqual([]);
+    await col("contractors").updateOne({ _id: new Types.ObjectId(ravi) }, { $set: { "workItems.0.isActive": true } });
     await col("contractors").updateOne({ _id: new Types.ObjectId(ravi) }, { $set: { status: "completed" } });
     expect((await list(TOWER_A)).body.data).toEqual([]);
   });
 
   it("matches a section by either id", async () => {
     await col("contractors").updateOne({ _id: new Types.ObjectId(sureshContract) }, { $set: { sectionIds: [], sectionId: "legacy-sec" } });
-    expect((await list("legacy-sec")).body.data.map((w: any) => w.name)).toEqual(["Tiles"]);
-    expect((await list(`nope,legacy-sec`)).body.data.map((w: any) => w.name)).toEqual(["Tiles"]);
+    expect((await list("legacy-sec")).body.data.map((w: any) => w.contractId)).toEqual([sureshContract]);
+    expect((await list(`nope,legacy-sec`)).body.data.map((w: any) => w.contractId)).toEqual([sureshContract]);
   });
 
   it("a contractor's login gets only his own works", async () => {
@@ -138,6 +141,14 @@ describe("usage with a work", () => {
     const [u] = await used();
     expect(u.work).toMatchObject({ type: "contract", contractId: ravi, workItemId: plaster, name: "Plaster" });
     expect(u.work.contractorName).toMatch(/^Ravi/);
+  });
+
+  it("a contractor picked by work type is saved under that type, also when the contract has rates", async () => {
+    const res = await one({ work: { type: "contract", contractId: ravi } });
+    expect(res.body.workDropped).toBeUndefined();
+    const [u] = await used();
+    expect(u.work).toMatchObject({ type: "contract", contractId: ravi, name: "Civil Work" });
+    expect(u.work.workItemId).toBeUndefined();
   });
 
   it("saves typed work trimmed to 60 letters, and nothing when none is chosen", async () => {
@@ -213,18 +224,22 @@ describe("what a work really costs", () => {
   it("the contract summary adds the material used for each work, and the material with no work", async () => {
     await one({ qnt: 20, work: { type: "contract", contractId: ravi, workItemId: plaster } }); // 20 × 350 = ₹7,000
     await one({ qnt: 10 }); // no work: ₹3,500
+    await one({ qnt: 4, work: { type: "contract", contractId: ravi } }); // the whole contract: ₹1,400
     const res = await call(billsOf, "GET", `/api/contractor/${ravi}/bills`, undefined, { params: Promise.resolve({ id: ravi }) });
     const s = res.body.data.summary;
     expect(s.works.find((w: any) => w.id === plaster).materialCost).toBe(700_000);
     expect(s.materialNoWork).toBe(350_000);
+    expect(s.materialContract).toBe(140_000);
   });
 
   it("the contractor himself does not see the material cost", async () => {
     await one({ qnt: 20, work: { type: "contract", contractId: ravi, workItemId: plaster } });
+    await one({ qnt: 4, work: { type: "contract", contractId: ravi } });
     as(staffSession(RAVI));
     const res = await call(billsOf, "GET", `/api/contractor/${ravi}/bills`, undefined, { params: Promise.resolve({ id: ravi }) });
     expect(res.status).toBe(200);
     expect(res.body.data.summary.works.every((w: any) => w.materialCost === 0)).toBe(true);
     expect(res.body.data.summary.materialNoWork).toBe(0);
+    expect(res.body.data.summary.materialContract).toBe(0);
   });
 });

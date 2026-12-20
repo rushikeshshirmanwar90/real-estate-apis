@@ -1,3 +1,4 @@
+import { Bill } from '@/lib/models/Xsite/Bill';
 import connect from "@/lib/db";
 import { Equipment } from "@/lib/models/Xsite/Equipment";
 import { Projects } from "@/lib/models/Project";
@@ -59,8 +60,12 @@ export const POST = async (req: NextRequest) => {
       sum + (labor.totalCost || 0), 0
     );
 
+    // Approved work bills count too (less discounts), or this sync would drop them
+    const workBills = await Bill.find({ projectId, inSpent: true, status: { $ne: 'void' } }).select('total discount').lean();
+    const workBillCost = workBills.reduce((sum: number, bill: any) => sum + (bill.total - bill.discount), 0) / 100;
+
     // Calculate what the spent amount should be
-    const correctSpentAmount = materialCost + laborCost + totalEquipmentCost;
+    const correctSpentAmount = materialCost + laborCost + totalEquipmentCost + workBillCost;
 
     // Update project spent amount
     await Projects.findByIdAndUpdate(
