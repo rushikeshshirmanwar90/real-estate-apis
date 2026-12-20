@@ -12,7 +12,7 @@ python data/build-materials-master.py data/materials-master.csv
 
 ## What's in it
 
-**2,469 products** in the 14 vendor categories, from **221 brands**. **340** are marked `core`.
+**2,469 products** in the 14 vendor categories and **106 subcategories** (for example Paints → Interior emulsions, Primers, Wood finishes), from **221 brands**. **340** are marked `core`.
 
 | Category | Products | Core | Brands |
 |---|---|---|---|
