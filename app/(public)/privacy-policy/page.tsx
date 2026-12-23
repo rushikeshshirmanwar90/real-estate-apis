@@ -77,8 +77,15 @@ export default function PrivacyPolicyPage() {
           <ul className="list-disc list-inside text-gray-700 ml-4 space-y-1">
             <li>Access your data</li>
             <li>Request correction of inaccurate data</li>
-            <li>Request deletion of your data</li>
+            <li>Request deletion of some or all of your data, without deleting your account</li>
+            <li>Request deletion of your account</li>
           </ul>
+          <p className="mt-4">
+            See{' '}
+            <Link href="/delete-account" className="text-blue-600 hover:text-blue-800 font-medium">
+              how to delete your account or data
+            </Link>.
+          </p>
           <p className="mt-4">
             For such requests, contact us at: 
             <a href="mailto:growwithexponentor@gmail.com" className="text-blue-600 hover:text-blue-800 font-medium ml-1">

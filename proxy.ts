@@ -19,6 +19,7 @@ export function proxy(request: NextRequest) {
     "/analysis/test",
     "/support",
     "/privacy-policy", 
+    "/delete-account",
     "/xsite-marketing",
     "/test",
     // Super-admin pages sign in with their own form (/api/super-admin/login); the
