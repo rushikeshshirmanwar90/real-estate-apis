@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Building, CheckCircle2, Home, Layers, Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/portal/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -378,7 +379,13 @@ function SectionRow({
   return (
     <tr className="border-b last:border-0">
       <td className="px-phi-md py-phi-xs">
-        <p className="font-medium">{section.name}</p>
+        {kind === "building" ? (
+          <Link href={`/portal/projects/${project._id}/buildings/${section.sectionId}`} className="font-medium text-primary hover:underline">
+            {section.name}
+          </Link>
+        ) : (
+          <p className="font-medium">{section.name}</p>
+        )}
         {detail?.description && <p className="mt-phi-3xs line-clamp-1 max-w-md text-phi-label text-muted-foreground">{detail.description}</p>}
       </td>
       {stats.map((v, i) => (
@@ -403,6 +410,13 @@ function SectionRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">
+            {kind === "building" && (
+              <DropdownMenuItem asChild>
+                <Link href={`/portal/projects/${project._id}/buildings/${section.sectionId}`}>
+                  <Layers className="mr-phi-2xs h-4 w-4" /> Floors and flats
+                </Link>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={() => onEdit(detail)}>
               <Pencil className="mr-phi-2xs h-4 w-4" /> Edit
             </DropdownMenuItem>

@@ -486,6 +486,8 @@ export async function mirrorContractorPayment(input: {
   amount: number;
   date?: Date;
   note?: string;
+  /** Marked as an advance: it pays no bill now (contractWork.ts, settleAdvance) */
+  advance?: boolean;
   userId?: unknown;
 }) {
   return safely("contractor payment", async () => {
@@ -505,6 +507,7 @@ export async function mirrorContractorPayment(input: {
       note: input.note,
       // Approved work bills on this site are paid first, oldest first; what is left is kept ahead (Step 16)
       projectIds: [input.projectId],
+      skipBills: input.advance,
       asAdvance: true,
       advanceProjectId: input.projectId,
       requestId: `contractor:${String(input.contractId)}:${String(input.paymentId)}`,

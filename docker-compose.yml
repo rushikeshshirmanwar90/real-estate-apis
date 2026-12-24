@@ -99,6 +99,10 @@ services:
       SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL}
       SUPER_ADMIN_PASSWORD_HASH: ${SUPER_ADMIN_PASSWORD_HASH}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      # WhatsApp sending from the owner portal (see lib/services/waHub.ts)
+      WA_HUB_URL: ${WA_HUB_URL:-}
+      WA_HUB_API_KEY: ${WA_HUB_API_KEY:-}
+      WHATSAPP_CLIENT_IDS: ${WHATSAPP_CLIENT_IDS:-}
     depends_on:
       redis:
         condition: service_healthy

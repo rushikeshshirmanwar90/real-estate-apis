@@ -206,6 +206,7 @@ export const DELETE = async (req: NextRequest) => {
       }
 
       // Also invalidate client cache
+      await safeRedisDelCache(`clients:${clientId}:staff`);
       const clientKeys = await safeRedisKeysCache(`client:*`);
       if (clientKeys.length > 0) {
         await safeRedisDelCache(...clientKeys);

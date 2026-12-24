@@ -8,7 +8,7 @@ import * as contractorModels from "@/lib/models/Xsite/Contractor";
 import { Projects } from "@/lib/models/Project";
 import * as staffModels from "@/lib/models/users/Staff";
 import { addDiscount, applyAdvances, approveWorkBill, createBill, MoneyError, rejectWorkBill, releaseHeld, type MoneyActor } from "@/lib/services/money";
-import { ensurePayee } from "@/lib/services/money/mirror";
+import { ensurePayee, systemActor } from "@/lib/services/money/mirror";
 import { approvedMessage, notifyBillSent, notifyContractor } from "@/lib/services/contractNotify";
 import {
   amountOf, qtyForAmount, buildWorkItem, buildWorkItems, contractTotal, qtyOf, retentionOf, round2, workBillLines,
@@ -139,8 +139,8 @@ export async function changeWorkItems(input: {
   }
 
   const total = contractTotal(works);
-  const paidPaise = Math.round((contract.totalPaid ?? 0) * 100);
-  if (total < paidPaise) throw new MoneyError(400, `₹${(paidPaise / 100).toLocaleString("en-IN")} is already paid on this contract. The total can't be less than that.`);
+  const alreadyPaid = Math.round((contract.totalPaid ?? 0) * 100);
+  if (total < alreadyPaid) throw new MoneyError(400, `₹${(alreadyPaid / 100).toLocaleString("en-IN")} is already paid on this contract. The total can't be less than that.`);
 
   // Saved only if no payment and no bill changed the contract since it was read (compared in the update itself)
   const readBilled = (contract.workItems ?? []).map((w) => w.billedQty ?? 0);
@@ -390,10 +390,13 @@ export async function approveBill(input: ApproveInput): Promise<{ bill: IBill & 
     const total = items.reduce((sum, i) => sum + i.amount, 0);
     const held = retentionOf(total, contract.retentionPercent);
     const { bill: approved } = await approveWorkBill({ clientId, billId: bill._id, items, held, actor });
-    // The advance the contractor already holds on this site goes against the new due (the example of plan section 4)
+    // Money paid ahead for the work goes against the new due. An advance does not: it is on top of the
+    // bills until the end of the contract (settleAdvance)
     let advanceUsed = 0;
     try {
-      advanceUsed = (await applyAdvances({ clientId, billId: bill._id, actor })).used;
+      const advances = await advanceIds({ staffId: contract.staffId, projectId: contract.projectId });
+      advanceUsed = (await applyAdvances({ clientId, billId: bill._id, skip: advances, actor })).used;
+      advanceUsed += await settleAdvance({ contractId: contract._id, by: actor.id });
     } catch (error) {
       console.error("Applying the advance to an approved work bill failed (the bill stays approved):", error);
     }
@@ -422,6 +425,56 @@ export async function rejectBill(input: { contract: ContractDoc; billId: unknown
   return { bill: bill as never };
 }
 
+// ─── The advance ────────────────────────────────────────────────────────────
+// An advance is given on top of the bills: ₹50,000 advance and a ₹40,000 bill make ₹90,000 given, and
+// the bill is paid in full. It is part of the contract amount, so it is used at the end: once the bills
+// due are more than what is left to give on the contract, the advance covers the difference.
+
+type PaidContract = { _id: unknown; payments?: Array<{ _id?: unknown; amount?: number; paymentType?: string }> };
+const paidPaise = (c: PaidContract): number => Math.round((c.payments ?? []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0) * 100);
+const isAdvance = (p: { paymentType?: string }) => p.paymentType === "advance";
+
+/** The request ids (mirror.ts) of the payments marked as an advance on these contracts */
+async function advanceIds(contracts: Record<string, unknown>): Promise<string[]> {
+  const rows = (await Contractor.find(contracts).select("payments").lean()) as unknown as PaidContract[];
+  return rows.flatMap((c) => (c.payments ?? []).filter(isAdvance).map((p) => `contractor:${String(c._id)}:${String(p._id)}`));
+}
+
+/** What approved bills took off this contract as a discount, in paise */
+async function contractDiscount(contractId: unknown): Promise<number> {
+  const bills = (await Bill.find({ contractId: oid(contractId), kind: "work", status: { $in: ["open", "paid"] } }).select("discount").lean()) as unknown as IBill[];
+  return bills.reduce((sum, b) => sum + (b.discount ?? 0), 0);
+}
+
+/**
+ * Uses the advance on the bills due, only for the part the contract has no money left for, so the total
+ * given never passes the contract. `all` (final settlement) uses it for everything due.
+ * Call it after anything that raises what is due or lowers what is left. Returns the paise used.
+ */
+export async function settleAdvance(input: { contractId: unknown; by?: unknown; all?: boolean }): Promise<number> {
+  await connect();
+  const c = (await Contractor.findById(input.contractId).select("projectId totalAmount payments").lean()) as unknown as (PaidContract & ContractDoc) | null;
+  const only = c ? await advanceIds({ _id: c._id }) : [];
+  if (!c || only.length === 0) return 0;
+  const due = await contractDue(c._id);
+  const left = Math.max(0, Math.round((Number(c.totalAmount) || 0) * 100) - (await contractDiscount(c._id)) - paidPaise(c));
+  let need = input.all ? due : due - left;
+  if (need <= 0) return 0;
+
+  const clientId = await contractClientId(c.projectId);
+  // The route has checked the caller; no new money moves here
+  const actor = systemActor(input.by, clientId);
+  const open = (await Bill.find({ contractId: oid(c._id), kind: "work", status: "open" }).sort({ billDate: 1, _id: 1 }).select("_id").lean()) as unknown as Array<{ _id: Types.ObjectId }>;
+  let used = 0;
+  for (const bill of open) {
+    if (need <= 0) break;
+    const part = (await applyAdvances({ clientId, billId: bill._id, only, max: need, actor })).used;
+    need -= part;
+    used += part;
+  }
+  return used;
+}
+
 // ─── Final settlement ───────────────────────────────────────────────────────
 
 /** Open work bills of the contract: what is still due, in paise */
@@ -430,12 +483,13 @@ export async function contractDue(contractId: unknown): Promise<number> {
   return bills.reduce((sum, b) => sum + (b.total - b.discount - b.held - b.paid), 0);
 }
 
-/** Step 1 of settling: gives back the security money. The balance (now larger) is then paid in the usual way. */
-export async function releaseSecurity(input: { contract: ContractDoc; actor: MoneyActor }): Promise<{ released: number; due: number }> {
+/** Step 1 of settling: gives back the security money and uses the advance. The balance is then paid in the usual way. */
+export async function releaseSecurity(input: { contract: ContractDoc; actor: MoneyActor }): Promise<{ released: number; advanceUsed: number; due: number }> {
   await connect();
   const clientId = await contractClientId(input.contract.projectId);
   const { released } = await releaseHeld({ clientId, contractId: input.contract._id, actor: input.actor });
-  return { released, due: await contractDue(input.contract._id) };
+  const advanceUsed = await settleAdvance({ contractId: input.contract._id, by: input.actor.id, all: true });
+  return { released, advanceUsed, due: await contractDue(input.contract._id) };
 }
 
 /**
@@ -454,7 +508,6 @@ export async function completeContract(input: { contract: ContractDoc; closeReas
   if (held > 0) throw new MoneyError(409, "Give back the security money first.");
 
   const reason = (input.closeReason ?? "").trim();
-  const due = await contractDue(contract._id);
   // Unbilled quantity is closed: the plan becomes what was billed
   const works = ((await Contractor.findById(contract._id).select("workItems").lean()) as unknown as ContractDoc).workItems ?? [];
   let closedWorks = 0;
@@ -469,8 +522,12 @@ export async function completeContract(input: { contract: ContractDoc; closeReas
   });
   const newTotal = contractTotal(closed);
   // Checked before anything is written: more paid than the work approved can't be closed
-  const paidPaise = Math.round(((((await Contractor.findById(contract._id).select("totalPaid payments").lean()) as unknown as { payments?: Array<{ amount?: number }> } | null)?.payments ?? []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0)) * 100);
-  if (newTotal < paidPaise) throw new MoneyError(409, "More is paid than the work approved. Reverse the extra payment, then close the contract.");
+  const paidNow = paidPaise((await Contractor.findById(contract._id).select("payments").lean()) as unknown as PaidContract);
+  if (newTotal < paidNow) throw new MoneyError(409, "More is paid than the work approved. Reverse the extra payment, then close the contract.");
+
+  // The rest of the advance pays the last bills
+  await settleAdvance({ contractId: contract._id, by: actor.id, all: true });
+  const due = await contractDue(contract._id);
 
   let writtenOff = 0;
   if (due > 0) {
@@ -518,8 +575,12 @@ export interface ContractSummary {
   paid: number;
   /** open bills' due: one number that explains "why is this due" */
   dueNow: number;
-  /** paid ahead of approved work */
+  /** money given that no bill has used yet: the advance, and money paid ahead of approved work */
   advance: number;
+  /** all payments marked as an advance */
+  advanceGiven: number;
+  /** what is left to give on the contract: contract, less discounts, less everything given */
+  balance: number;
   /** contract − what bills (waiting or approved) already use */
   toBeBilled: number;
   waitingApproval: number;
@@ -537,7 +598,7 @@ export const withoutMaterial = (s: ContractSummary): ContractSummary => ({
 
 export async function contractSummary(contractId: unknown): Promise<ContractSummary> {
   await connect();
-  const c = (await Contractor.findById(contractId).lean()) as unknown as (ContractDoc & { payments?: Array<{ amount?: number }> }) | null;
+  const c = (await Contractor.findById(contractId).lean()) as unknown as (ContractDoc & PaidContract) | null;
   if (!c) throw new MoneyError(404, "Contractor not found.");
   const bills = (await Bill.find({ contractId: oid(contractId), kind: "work" }).lean()) as unknown as IBill[];
   const counted = bills.filter((b) => b.status === "open" || b.status === "paid");
@@ -545,7 +606,7 @@ export async function contractSummary(contractId: unknown): Promise<ContractSumm
   const approved = sum(counted, (b) => b.total);
   const held = sum(counted, (b) => b.held);
   const discount = sum(counted, (b) => b.discount);
-  const paid = Math.round((c.payments ?? []).reduce((s, p) => s + (Number(p.amount) || 0), 0) * 100);
+  const paid = paidPaise(c);
   const dueNow = sum(bills.filter((b) => b.status === "open"), (b) => b.total - b.discount - b.held - b.paid);
   // Material used for each work (a label chosen on the usage form), in paise. Usage costs are rupees.
   const usedRows = ((await Projects.findById(c.projectId).select("MaterialUsed").lean()) as unknown as { MaterialUsed?: Array<{ totalCost?: number; sectionId?: string; work?: { workItemId?: string; contractId?: string } }> } | null)?.MaterialUsed ?? [];
@@ -566,9 +627,12 @@ export async function contractSummary(contractId: unknown): Promise<ContractSumm
     };
   });
   const active = works.filter((w) => w.isActive);
+  const contract = contractTotal(active);
   return {
-    contract: contractTotal(active), approved, discount, held, paid, dueNow,
-    advance: Math.max(0, paid - (approved - held - discount)),
+    contract, approved, discount, held, paid, dueNow,
+    advance: Math.max(0, paid - (approved - held - discount - dueNow)),
+    advanceGiven: paidPaise({ _id: c._id, payments: (c.payments ?? []).filter(isAdvance) }),
+    balance: Math.max(0, contract - discount - paid),
     toBeBilled: active.reduce((s, w) => s + Math.max(0, w.amount - w.billedAmount), 0),
     waitingApproval: sum(bills.filter((b) => b.status === "submitted"), (b) => b.total),
     works, materialNoWork, materialContract,

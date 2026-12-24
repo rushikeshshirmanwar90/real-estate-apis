@@ -13,6 +13,7 @@ import {
   LifeBuoy,
   LogOut,
   Menu,
+  MessagesSquare,
   PanelLeft,
   Plus,
   UserRound,
@@ -38,6 +39,7 @@ const NAV = [
     items: [
       { href: "/portal", label: "Overview", icon: LayoutGrid },
       { href: "/portal/projects", label: "Projects", icon: FolderKanban },
+      { href: "/portal/leads", label: "Leads", icon: MessagesSquare },
     ],
   },
   {
@@ -179,12 +181,18 @@ function Breadcrumbs() {
   const crumbs: { label: string; href?: string }[] = [];
   if (parts.length === 0) crumbs.push({ label: "Overview" });
   else if (parts[0] === "company") crumbs.push({ label: "Company profile" });
-  else if (parts[0] === "projects") {
+  else if (parts[0] === "leads") {
+    crumbs.push({ label: "Leads", href: parts[1] ? "/portal/leads" : undefined });
+    if (parts[1]) crumbs.push({ label: pageTitle || "Lead" });
+  } else if (parts[0] === "projects") {
     crumbs.push({ label: "Projects", href: parts.length > 1 ? "/portal/projects" : undefined });
     if (parts[1] === "new") crumbs.push({ label: "New project" });
     else if (parts[1]) {
-      crumbs.push({ label: pageTitle || "Project", href: parts[2] ? `/portal/projects/${parts[1]}` : undefined });
+      // On a building's page the page title is the building, not the project
+      const inBuilding = parts[2] === "buildings";
+      crumbs.push({ label: (!inBuilding && pageTitle) || "Project", href: parts[2] ? `/portal/projects/${parts[1]}` : undefined });
       if (parts[2] === "edit") crumbs.push({ label: "Edit" });
+      if (inBuilding) crumbs.push({ label: pageTitle || "Building" });
     }
   }
 

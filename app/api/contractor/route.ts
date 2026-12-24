@@ -1,9 +1,10 @@
 import { mirrorContractDeleted, mirrorContractorPayment } from "@/lib/services/money/mirror";
 import { ContractRateError, retentionOf } from "@/lib/services/contractRates";
-import { contractSummary, withoutMaterial, hasRates, worksForNewContract, type ContractDoc } from "@/lib/services/contractWork";
+import { contractSummary, settleAdvance, withoutMaterial, hasRates, worksForNewContract, type ContractDoc } from "@/lib/services/contractWork";
 import { Bill } from "@/lib/models/Xsite/Bill";
 import { notifyContractor, paymentMessage } from "@/lib/services/contractNotify";
 import { withRequestId } from "@/lib/services/money/requestLog";
+import { addContractorToTeam } from "@/lib/services/staffRequests";
 import { Contractor } from "@/lib/models/Xsite/Contractor";
 import { projectAccessError, recordAccessError, scopeAccessError } from "@/lib/auth/session";
 import { NextRequest, NextResponse } from "next/server";
@@ -18,7 +19,7 @@ import {
 } from "@/lib/utils/redis-helpers";
 import { Types, Model, Document, type HydratedDocument } from "mongoose";
 import { Partnership } from "@/lib/models/Xsite/Partnership";
-import { contractChangeError, contractViewer, namesOnly } from "@/lib/auth/contractorAccess";
+import { contractChangeError, contractViewer, isOwnerOrAdmin, namesOnly } from "@/lib/auth/contractorAccess";
 import {
   upsertCommitment,
   autoResolveCommitment,
@@ -32,6 +33,7 @@ import {
   resolveActor,
   resolvePaymentAttribution,
   voidLedgerForSource,
+  type PaymentAttribution,
 } from "@/lib/services/partnershipService";
 
 // Type definitions for the models
@@ -115,6 +117,78 @@ async function syncLegacyWork(ContractorModel: Model<ContractorDocument>, id: un
     ? [{ ...works[0], amount: paise, qty: 1, rate: 0 }]
     : paise > 0 ? [{ name: fresh.contractType, unit: "fixed", rate: 0, qty: 1, amount: paise, billedQty: 0, isActive: true, rateHistory: [] }] : [];
   await ContractorModel.updateOne({ _id: id }, { $set: { workItems: next } });
+}
+
+const PAYMENT_TYPES = ["daily", "weekly", "monthly", "advance", "final"];
+const MAX_NOTES_LENGTH = 1000;
+
+interface NewPayment {
+  _id: Types.ObjectId;
+  /** rupees */
+  amount: number;
+  paymentType: string;
+  notes: string;
+  paymentDate: Date;
+}
+
+/** The date and notes of a payment, checked: a payment is saved without the schema's own checks */
+function paymentDetails(paymentDate: unknown, notes: unknown): { paymentDate: Date; notes: string } | { error: string } {
+  if (notes !== undefined && notes !== null && typeof notes !== "string") return { error: "Notes must be text" };
+  const cleanNotes = typeof notes === "string" ? notes.trim() : "";
+  if (cleanNotes.length > MAX_NOTES_LENGTH) return { error: `Notes can be at most ${MAX_NOTES_LENGTH} characters` };
+  if (paymentDate === undefined || paymentDate === null || paymentDate === "") return { paymentDate: new Date(), notes: cleanNotes };
+  const parsed = typeof paymentDate === "string" || typeof paymentDate === "number" ? new Date(paymentDate) : new Date(NaN);
+  return Number.isNaN(parsed.getTime()) ? { error: "paymentDate must be a valid date" } : { paymentDate: parsed, notes: cleanNotes };
+}
+
+/** After a payment is saved on a contract: the money records, the contractor's message and the partner account */
+async function afterPayment(input: {
+  contractor: ContractorDocument;
+  payment: NewPayment;
+  attribution: PaymentAttribution | null;
+  session: Session;
+  req: NextRequest;
+  data: Record<string, unknown>;
+}): Promise<LedgerResult> {
+  const { contractor, payment, attribution, req, data } = input;
+  const userId = (input.session as { loginUserId?: string }).loginUserId;
+  await mirrorContractorPayment({
+    projectId: contractor.projectId,
+    staffId: contractor.staffId,
+    contractId: contractor._id,
+    paymentId: payment._id,
+    amount: payment.amount,
+    date: payment.paymentDate,
+    note: payment.notes,
+    advance: payment.paymentType === "advance",
+    userId,
+  });
+  try {
+    await settleAdvance({ contractId: contractor._id, by: userId });
+  } catch (error) {
+    console.error("Using the advance on the bills due failed (the payment is saved):", error);
+  }
+
+  void notifyContractor({ projectId: contractor.projectId, staffId: contractor.staffId, title: "Payment recorded", body: paymentMessage(payment.amount) });
+
+  if (!attribution) return { status: "skipped", count: 0 };
+  const staffModule = await import("@/lib/models/users/Staff");
+  const StaffModel = staffModule.Staff as Model<StaffDocument>;
+  const staffDoc = await StaffModel.findById(contractor.staffId).select("firstName lastName");
+  const staffName = staffDoc ? `${staffDoc.firstName} ${staffDoc.lastName}`.trim() : "Contractor";
+  return recordAttributedPayments(
+    attribution,
+    [{
+      category: "contractor",
+      amount: payment.amount,
+      // Deleting the contract voids every payment made on it
+      sourceIds: [contractor._id, payment._id],
+      label: `${staffName} — ${contractor.contractType}`,
+      description: payment.notes || `${payment.paymentType.charAt(0).toUpperCase()}${payment.paymentType.slice(1)} payment`,
+      date: payment.paymentDate,
+    }],
+    resolveActor(req, data)
+  );
 }
 
 // Helper function to validate MongoDB ObjectId
@@ -214,8 +288,10 @@ export const GET = async (req: NextRequest) => {
   }
 };
 
-// POST - Assign a staff member as a contractor for a project
-export const POST = async (req: NextRequest) => {
+// POST - Give a registered person a contract on a project. Someone who is not on the team yet joins it.
+// `advance: { amount (paise), paymentDate?, notes? }` is saved with the contract, in the same write;
+// `paidBy` says who paid it on a site with partners.
+const createContractor = async (req: NextRequest) => {
   let session: Session;
   try {
     session = await checkValidClient(req, ["user", "superadmin"]);
@@ -268,68 +344,9 @@ export const POST = async (req: NextRequest) => {
     }
 
     const clientIdStr = project.clientId._id.toString();
+    const clientName: string = project.clientId.name || "Client";
 
-    // 1. Automatically assign staff to the project if not already assigned
-    const isProjectAssigned = staff.assignedProjects.some(
-      (p: any) => p.projectId.toString() === projectId
-    );
-
-    if (!isProjectAssigned) {
-      console.log(`📡 Auto-assigning staff ${staffId} to project ${projectId}...`);
-      await assignStaffToProject(
-        staffId,
-        projectId,
-        project.name,
-        clientIdStr,
-        project.clientId.name || "Client"
-      );
-      // Reload staff to get updated assignedProjects
-      const updatedStaff = await StaffModel.findById(staffId);
-      if (updatedStaff) {
-        Object.assign(staff, updatedStaff);
-      }
-    }
-
-    // 2. Set isContractor: true on the clients array matching clientIdStr
-    const clientIndex = staff.clients.findIndex(
-      (c: any) => c.clientId.toString() === clientIdStr
-    );
-
-    if (clientIndex !== -1) {
-      staff.clients[clientIndex].isContractor = true;
-    } else {
-      staff.clients.push({
-        clientId: clientIdStr,
-        clientName: project.clientId.name || "Client",
-        isContractor: true,
-      });
-    }
-
-    // Automatically grant the 'contractor' permission so the staff gains
-    // contractor access on their next login / data refresh. Without this the
-    // isContractor flag alone doesn't unlock the contractor UI, which is gated
-    // by hasPermission('contractor') on the staff.permissions array.
-    if (!Array.isArray(staff.permissions)) {
-      staff.permissions = [];
-    }
-    if (!staff.permissions.includes("contractor")) {
-      staff.permissions.push("contractor");
-      staff.markModified("permissions");
-      console.log(`✅ Granted 'contractor' permission to staff ${staff._id}`);
-    }
-
-    // Ensure staff markModified is triggered for nested arrays if mongoose doesn't detect the change
-    staff.markModified("clients");
-    await staff.save();
-    console.log(`✅ Set isContractor: true for staff ${staff._id} under client ${clientIdStr}`);
-
-    // Import Contractor model dynamically
-    const contractorModule = await import("@/lib/models/Xsite/Contractor");
-    const ContractorModel = contractorModule.Contractor as Model<ContractorDocument>;
-
-    // 3. Create/Save Contractor document
-    // If there's an existing contractor for this projectId, staffId and contractType, update it
-    let contractor = await ContractorModel.findOne({ projectId, staffId, contractType });
+    // Everything is checked before anything is saved: a refused contract adds nobody to the team
 
     // Step 16: the works with their rates. The server works out every amount and the total.
     let planned: ReturnType<typeof worksForNewContract>;
@@ -358,6 +375,55 @@ export const POST = async (req: NextRequest) => {
       : sectionId ? [String(sectionId)] : [];
     const total = planned.legacy ? Number(totalAmount) : planned.works.reduce((sum, w) => sum + w.amount, 0) / 100;
 
+    let advance: NewPayment | undefined;
+    let attribution: PaymentAttribution | null = null;
+    if (data.advance !== undefined && data.advance !== null) {
+      const paise = data.advance.amount;
+      if (typeof paise !== "number" || !Number.isInteger(paise) || paise <= 0) {
+        return errorResponse("The advance must be a whole number of paise, above 0", 400);
+      }
+      if (paise > Math.round(total * 100)) return errorResponse("The advance can't be more than the contract amount.", 400);
+      const details = paymentDetails(data.advance.paymentDate, data.advance.notes);
+      if ("error" in details) return errorResponse(details.error, 400);
+      const paidBy = await resolvePaymentAttribution(projectId, data.paidBy);
+      if (!paidBy.ok) return errorResponse(paidBy.error, 400);
+      attribution = paidBy.value;
+      advance = { _id: new Types.ObjectId(), amount: paise / 100, paymentType: "advance", ...details };
+    }
+
+    const onTeam = staff.clients.some((c) => c.clientId.toString() === clientIdStr);
+    if (!onTeam && !isOwnerOrAdmin(session)) {
+      return errorResponse("This person is not on your team yet. Only the owner or an admin can add them.", 403);
+    }
+
+    // Import Contractor model dynamically
+    const contractorModule = await import("@/lib/models/Xsite/Contractor");
+    const ContractorModel = contractorModule.Contractor as Model<ContractorDocument>;
+
+    // One contract for a person's work on a project: the same work again is opened, or edited by an old app
+    let contractor = await ContractorModel.findOne({ projectId, staffId, contractType });
+    if (contractor && advance) {
+      return errorResponse("This person already has this work here. Open it and record the advance there.", 409);
+    }
+
+    // 1. Join the team, then the project
+    if (!onTeam) await addContractorToTeam(String(staffId), clientIdStr, clientName);
+    if (!staff.assignedProjects.some((p: any) => p.projectId.toString() === projectId)) {
+      await assignStaffToProject(staffId, projectId, project.name, clientIdStr, clientName, { idempotent: true });
+    }
+
+    // 2. Mark them as a contractor here, and give the 'contractor' permission: the app shows the contractor
+    // screens by that permission, not by the isContractor flag
+    const member = (await StaffModel.findById(staffId)) ?? staff;
+    member.clients.forEach((c) => {
+      if (c.clientId.toString() === clientIdStr) c.isContractor = true;
+    });
+    member.permissions = [...new Set([...(member.permissions ?? []), "contractor"])];
+    member.markModified("clients");
+    member.markModified("permissions");
+    await member.save();
+
+    // 3. Create/Save Contractor document
     if (contractor) {
       // Problem 19: assigning the same person the same work again no longer overwrites the amount.
       if (!planned.legacy) {
@@ -389,10 +455,16 @@ export const POST = async (req: NextRequest) => {
         ...(endDate ? { endDate } : {}),
         paymentSchedule: paymentSchedule || 'weekly',
         usedAmount: 0,
+        ...(advance ? { payments: [advance], totalPaid: advance.amount } : {}),
       });
       await contractor.save();
       console.log(`✅ Created new Contractor record ${contractor._id}`);
+      void notifyContractor({
+        projectId, staffId, title: "New contract",
+        body: `${clientName} gave you a contract on ${project.name}: ${contractType}.${onTeam ? "" : " You are now on their team."}`,
+      });
     }
+    const partnershipLedger = advance ? await afterPayment({ contractor, payment: advance, attribution, session, req, data }) : undefined;
 
     // 4. Invalidate Cache
     const keys = await safeRedisKeysCache("staff:*");
@@ -403,7 +475,7 @@ export const POST = async (req: NextRequest) => {
     await safeRedisDelCache(`project:${projectId}`);
 
     return successResponse(
-      contractor,
+      { ...contractor.toObject(), addedToTeam: !onTeam, ...(partnershipLedger ? { partnershipLedger } : {}) },
       "Contractor assigned successfully",
       201
     );
@@ -412,9 +484,6 @@ export const POST = async (req: NextRequest) => {
     return errorResponse("Failed to assign contractor", 500, error);
   }
 };
-
-const PAYMENT_TYPES = ["daily", "weekly", "monthly", "advance", "final"];
-const MAX_NOTES_LENGTH = 1000;
 
 // PATCH - Record payouts or update contractor status
 const patchContractor = async (req: NextRequest) => {
@@ -470,21 +539,8 @@ const patchContractor = async (req: NextRequest) => {
       if (!PAYMENT_TYPES.includes(paymentType)) {
         return errorResponse(`Payment type must be one of: ${PAYMENT_TYPES.join(", ")}`, 400);
       }
-      if (notes !== undefined && notes !== null && typeof notes !== "string") {
-        return errorResponse("Notes must be text", 400);
-      }
-      const cleanNotes = typeof notes === "string" ? notes.trim() : "";
-      if (cleanNotes.length > MAX_NOTES_LENGTH) {
-        return errorResponse(`Notes can be at most ${MAX_NOTES_LENGTH} characters`, 400);
-      }
-      let cleanPaymentDate = new Date();
-      if (paymentDate !== undefined && paymentDate !== null && paymentDate !== "") {
-        const parsed = typeof paymentDate === "string" || typeof paymentDate === "number" ? new Date(paymentDate) : new Date(NaN);
-        if (Number.isNaN(parsed.getTime())) {
-          return errorResponse("paymentDate must be a valid date", 400);
-        }
-        cleanPaymentDate = parsed;
-      }
+      const details = paymentDetails(paymentDate, notes);
+      if ("error" in details) return errorResponse(details.error, 400);
 
       // Who paid, when the project has a partnership — checked before anything is written
       const attribution = await resolvePaymentAttribution(contractor.projectId, data.paidBy);
@@ -507,13 +563,7 @@ const patchContractor = async (req: NextRequest) => {
       // One write that adds the payment and works out totalPaid from all the
       // payments stored at that moment, so a payment saved at the same moment
       // is never lost (problem 5). A final payment completes the contract.
-      const newPayment = {
-        _id: new Types.ObjectId(),
-        amount: Number(amount),
-        paymentType,
-        notes: cleanNotes,
-        paymentDate: cleanPaymentDate,
-      };
+      const newPayment: NewPayment = { _id: new Types.ObjectId(), amount: Number(amount), paymentType, ...details };
       // Step 4 (problem 8, P6): never above the contract's balance unless it is
       // marked as an advance. Checked in the update itself, in paise, so two
       // payments at the same moment can't pass the balance together.
@@ -559,41 +609,7 @@ const patchContractor = async (req: NextRequest) => {
       contractor = saved;
       console.log(`✅ Recorded payment of ₹${amount} for contractor ${contractor._id}. Total Paid: ₹${contractor.totalPaid}`);
 
-      // The same payment as a PayeePayment (plan step 10)
-      await mirrorContractorPayment({
-        projectId: contractor.projectId,
-        staffId: contractor.staffId,
-        contractId: contractor._id,
-        paymentId: newPayment._id,
-        amount: Number(amount),
-        date: cleanPaymentDate,
-        note: cleanNotes,
-        userId: (session as { loginUserId?: string }).loginUserId,
-      });
-
-      void notifyContractor({ projectId: contractor.projectId, staffId: contractor.staffId, title: "Payment recorded", body: paymentMessage(Number(amount)) });
-
-      if (attribution.value) {
-        const recordedPayment = newPayment;
-        const staffModule = await import("@/lib/models/users/Staff");
-        const StaffModel = staffModule.Staff as Model<StaffDocument>;
-        const staffDoc = await StaffModel.findById(contractor.staffId).select("firstName lastName");
-        const staffName = staffDoc ? `${staffDoc.firstName} ${staffDoc.lastName}`.trim() : "Contractor";
-
-        partnershipLedger = await recordAttributedPayments(
-          attribution.value,
-          [{
-            category: "contractor",
-            amount: Number(amount),
-            // Deleting the contract voids every payment made on it
-            sourceIds: [contractor._id, recordedPayment?._id],
-            label: `${staffName} — ${contractor.contractType}`,
-            description: cleanNotes || `${paymentType.charAt(0).toUpperCase()}${paymentType.slice(1)} payment`,
-            date: cleanPaymentDate,
-          }],
-          resolveActor(req, data)
-        );
-      }
+      partnershipLedger = await afterPayment({ contractor, payment: newPayment, attribution: attribution.value, session, req, data });
 
       // Track/clear the payment commitment against the freshly recorded
       // balance. Never let a commitment-tracking hiccup fail an otherwise-
@@ -839,3 +855,4 @@ export const DELETE = async (req: NextRequest) => {
 
 // A request sent twice (same requestId) is done once; the second answer repeats the first (plan step 9)
 export const PATCH = withRequestId("contractor", patchContractor);
+export const POST = withRequestId("POST /api/contractor", createContractor);

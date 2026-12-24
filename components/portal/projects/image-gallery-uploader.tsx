@@ -11,15 +11,18 @@ const ACCEPT = ["image/png", "image/jpeg", "image/webp"];
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_IMAGES = 20;
 
-/** Multi-photo uploader. The first photo is the project's cover. */
+/** Multi-photo uploader. The first photo is the cover. */
 export function ImageGalleryUploader({
   value,
   onChange,
   onUploadingChange,
+  subject = "project",
 }: {
   value: string[];
   onChange: (urls: string[]) => void;
   onUploadingChange?: (uploading: boolean) => void;
+  /** What the photos show, used in messages */
+  subject?: "project" | "flat";
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(0);
@@ -39,7 +42,7 @@ export function ImageGalleryUploader({
       else return true;
       return false;
     });
-    if (chosen.length > room) problems.push(`Only ${MAX_IMAGES} photos are allowed per project.`);
+    if (chosen.length > room) problems.push(`Only ${MAX_IMAGES} photos are allowed per ${subject}.`);
     const toUpload = chosen.slice(0, Math.max(0, room));
     setErrors(problems);
     if (!toUpload.length) return;
@@ -75,7 +78,7 @@ export function ImageGalleryUploader({
       <div className="grid grid-cols-2 gap-phi-xs sm:grid-cols-3 lg:grid-cols-4">
         {value.map((url, i) => (
           <figure key={url} className="group relative aspect-[1.618/1] overflow-hidden rounded-md border bg-fill">
-            <img src={url} alt={`Project photo ${i + 1}`} className="h-full w-full object-cover" />
+            <img src={url} alt={`${subject === "flat" ? "Flat" : "Project"} photo ${i + 1}`} className="h-full w-full object-cover" />
             {i === 0 && (
               <span className="absolute left-2 top-2 rounded bg-black/70 px-phi-2xs py-phi-3xs text-phi-caption font-medium text-white">Cover</span>
             )}

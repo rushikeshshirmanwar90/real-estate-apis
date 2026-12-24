@@ -15,7 +15,7 @@ const isValidObjectId = (id: string): boolean => {
 
 /**
  * POST /api/users/staff/assign-client
- * Assign a staff member to one or more clients by adding client objects to their clients array
+ * Super-admin only: assign a staff member to one or more clients by adding client objects to their clients array
  * 
  * Request body:
  * {
@@ -33,6 +33,12 @@ export const POST = async (req: NextRequest) => {
       { success: false, message: error instanceof Error ? error.message : "Unauthorized" },
       { status: authStatus(error) }
     );
+  }
+
+  // Companies add staff by sending a request the staff member accepts
+  // (/api/staff-requests). Older app versions still call this after a QR scan.
+  if (session.kind === "user") {
+    return errorResponse("Scanning no longer adds staff. Update the app, then search for the person and send them a request.", 403);
   }
 
   try {
@@ -57,10 +63,6 @@ export const POST = async (req: NextRequest) => {
       if (!isValidObjectId(clientId)) {
         return errorResponse(`Invalid client ID format: ${clientId}`, 400);
       }
-    }
-    for (const clientId of data.clientIds) {
-      const denied = clientAccessError(session, clientId);
-      if (denied) return denied;
     }
 
     // Find the staff member

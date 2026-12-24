@@ -166,7 +166,7 @@ describe("contract with rates", () => {
 });
 
 describe("work bills", () => {
-  it("the example of plan section 4: ₹73,000 due, ₹11,60,000 still to be billed", async () => {
+  it("an advance stays on top of the bills: the bill is due in full, ₹11,60,000 still to be billed", async () => {
     expect((await advance(100000)).status).toBe(200);
     const sent = await send([{ workItemId: slab, qty: 1500 }, { workItemId: plaster, qty: 2000 }]);
     expect(sent.status).toBe(201);
@@ -176,11 +176,11 @@ describe("work bills", () => {
     const approved = await answer(sent.body.data._id, { action: "approve" });
     expect(approved.status).toBe(200);
     expect(approved.body.data.bill).toMatchObject({ status: "open", total: 34_000_000, held: 1_700_000 });
-    expect(approved.body.data.advanceUsed).toBe(10_000_000);
-    expect(await due()).toBe(34_000_000 - 1_700_000 - 10_000_000); // ₹2,23,000
+    expect(approved.body.data.advanceUsed).toBe(0);
+    expect(await due()).toBe(34_000_000 - 1_700_000); // ₹3,23,000
 
     expect((await pay(150000)).status).toBe(200);
-    expect(await due()).toBe(7_300_000); // ₹73,000
+    expect(await due()).toBe(17_300_000); // ₹1,73,000
 
     const c = await readContract();
     const left = c.workItems.reduce((s: number, w: any) => s + (w.amount - Math.round(w.rate * w.billedQty)), 0);
@@ -188,7 +188,7 @@ describe("work bills", () => {
 
     // the same numbers, from the server, for the contractor screen
     const { summary } = (await call(listBills, "GET", "/x", undefined, { params: Promise.resolve({ id: contractId }) })).body.data;
-    expect(summary).toMatchObject({ contract: 150_000_000, approved: 34_000_000, held: 1_700_000, paid: 25_000_000, dueNow: 7_300_000, advance: 0, toBeBilled: 116_000_000 });
+    expect(summary).toMatchObject({ contract: 150_000_000, approved: 34_000_000, held: 1_700_000, paid: 25_000_000, dueNow: 17_300_000, advance: 10_000_000, advanceGiven: 10_000_000, balance: 125_000_000, toBeBilled: 116_000_000 });
     expect(summary.works[0]).toMatchObject({ name: "Slab", billedQty: 1500, percent: 30 });
     expect(summary.works[1]).toMatchObject({ name: "Plaster", percent: 17 });
   });

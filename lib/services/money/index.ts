@@ -11,6 +11,7 @@
 import { ClientSession, Types } from "mongoose";
 import connect from "@/lib/db";
 import { Bill, BILL_KINDS, type BillKind, type IBill, type IBillItem } from "@/lib/models/Xsite/Bill";
+import { Contractor } from "@/lib/models/Xsite/Contractor";
 import { Payee } from "@/lib/models/Xsite/Payee";
 import { Projects } from "@/lib/models/Project";
 import {
@@ -407,10 +408,16 @@ export async function rejectWorkBill(input: {
   return { bill: updated };
 }
 
-/** Puts the advance a payee already holds on this site against a bill, oldest advance first */
+/**
+ * Puts money a payee already holds on this site against a bill, oldest first. `only` and `skip`
+ * pick the payments by their request id; `max` is the most to use (paise).
+ */
 export async function applyAdvances(input: {
   clientId: string | Types.ObjectId;
   billId: string | Types.ObjectId;
+  only?: string[];
+  skip?: string[];
+  max?: number;
   actor: MoneyActor;
 }): Promise<{ used: number }> {
   const clientId = toId(input.clientId, "Company");
@@ -420,13 +427,14 @@ export async function applyAdvances(input: {
   if (!bill || bill.status !== "open") return { used: 0 };
   const advances = (await PayeePayment.find({
     clientId, payeeId: bill.payeeId, advanceProjectId: bill.projectId, reversesId: null, reversedBy: null,
+    ...(input.only ? { requestId: { $in: input.only } } : input.skip?.length ? { requestId: { $nin: input.skip } } : {}),
   }).sort({ date: 1, _id: 1 }).lean()) as unknown as Array<Doc<IPayeePayment>>;
   let used = 0;
   for (const p of advances) {
     const fresh = (await Bill.findById(billId).lean()) as Doc<IBill> | null;
     const due = fresh ? dueOf(fresh) : 0;
     if (!fresh || fresh.status !== "open" || due <= 0) break;
-    const take = Math.min(due, advanceOf(p));
+    const take = Math.min(due, advanceOf(p), (input.max ?? Infinity) - used);
     if (take <= 0) continue;
     await useAdvance({ clientId, paymentId: p._id, billId, amount: take, actor: input.actor });
     used += take;
@@ -769,9 +777,16 @@ export async function useAdvance(input: {
   });
 }
 
+/** The contract and its own payment entry a mirrored contractor payment was copied from (mirror.ts) */
+const contractPaymentOf = (requestId: string | undefined) => {
+  const m = /^contractor:([0-9a-f]{24}):([0-9a-f]{24})$/i.exec(requestId ?? "");
+  return m ? { contractId: new Types.ObjectId(m[1]), paymentId: new Types.ObjectId(m[2]) } : null;
+};
+
 /**
  * Owner or admin: undoes a payment with a reversal entry. Both stay visible.
- * The bills it paid are due again; its partner account line is voided.
+ * The bills it paid are due again; its partner account line is voided. A contractor's
+ * payment is taken off his contract too, so the contract shows what was really given.
  */
 export async function reversePayment(input: {
   clientId: string | Types.ObjectId;
@@ -836,8 +851,20 @@ export async function reversePayment(input: {
         if (!updated) throw new MoneyError(409, "A bill's paid amount is less than this payment. Run the money check.");
       }
 
+      const onContract = contractPaymentOf(original.requestId);
+      if (onContract) {
+        await Contractor.collection.updateOne(
+          { _id: onContract.contractId },
+          [
+            { $set: { payments: { $filter: { input: { $ifNull: ["$payments", []] }, cond: { $ne: ["$$this._id", onContract.paymentId] } } } } },
+            { $set: { totalPaid: { $sum: "$payments.amount" }, updatedAt: "$$NOW" } },
+          ],
+          { session }
+        );
+      }
+
       await PartnershipTransaction.updateMany(
-        { status: "active", "source.ids": String(original._id) },
+        { status: "active", "source.ids": { $in: [String(original._id), ...(onContract ? [String(onContract.paymentId)] : [])] } },
         { $set: { status: "void", voidedAt: new Date(), voidReason: `Payment reversed: ${reason}` } },
         { session }
       );

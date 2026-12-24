@@ -36,6 +36,13 @@ export async function POST(req: NextRequest) {
       }
       role = "customer";
       clientId = session.customerClientId || clientId || session.customerId;
+    } else if (session.kind === "user" && session.userType === "staff" && session.userId && session.clientIds.length === 0) {
+      // Staff who haven't joined a company yet: only used for requests to join one
+      if (String(userId) !== session.userId) {
+        return errorResponse("You can only manage your own notification settings", 403);
+      }
+      role = "staff";
+      clientId = session.userId;
     } else {
       const denied = clientAccessError(session, clientId) ?? (session.kind === "user" && !isOwnUserId(session, userId) ? errorResponse("You can only manage your own notification settings", 403) : null);
       if (denied) return denied;

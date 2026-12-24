@@ -82,6 +82,15 @@ const UnitSchema = new Schema({
     type: Date,
     required: false,
   },
+  // Listing details, edited in the owner portal (/portal). `area` above is the
+  // built-up area; `price` is the asking price, not what a buyer agreed to pay
+  // (that is customerInfo.finalPrice).
+  price: { type: Number, required: false, min: 0 },
+  carpetArea: { type: Number, required: false, min: 0 },
+  facing: { type: String, required: false },
+  bathrooms: { type: Number, required: false, min: 0 },
+  balconies: { type: Number, required: false, min: 0 },
+  parking: { type: Number, required: false, min: 0 },
   description: {
     type: String,
     required: false,
@@ -99,7 +108,10 @@ const FloorSchema = new Schema({
     type: String, // e.g., "Ground Floor", "First Floor", "Basement", "Mezzanine"
     required: false,
   },
+  floorType: { type: String, required: false }, // Residential, Commercial, Mixed, Parking or Amenity
+  description: { type: String, required: false },
 
+  // Flats on the floor, or the number planned while none have been added yet
   totalUnits: {
     type: Number,
     required: true,

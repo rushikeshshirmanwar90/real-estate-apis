@@ -2,7 +2,7 @@
 //   body: { add?: [{name, unit, rate, qty | amount}], change?: [{workItemId, rate?, qty?, amount?}], drop?: [workItemId], reason? }
 // After the first bill a change needs a reason. A bill already sent keeps its rate. (payments plan, Step 16)
 import { NextRequest } from "next/server";
-import { changeWorkItems, hasRates } from "@/lib/services/contractWork";
+import { changeWorkItems, hasRates, settleAdvance } from "@/lib/services/contractWork";
 import { answerFor, callerOf } from "@/lib/services/money/contractRoute";
 import { readBody } from "@/lib/services/money/routeHelpers";
 import { errorResponse, successResponse } from "@/lib/utils/api-response";
@@ -25,6 +25,8 @@ export const PATCH = async (req: NextRequest, { params }: Ctx) => {
       reason: typeof body.reason === "string" ? body.reason : undefined,
       by: caller.actor.id,
     });
+    // A smaller contract can leave less to give than the bills due
+    await settleAdvance({ contractId: id, by: caller.actor.id });
     return successResponse({ ...contract, hasRates: hasRates(contract) }, "Works updated");
   } catch (error) {
     return answerFor(error, "update the works");
