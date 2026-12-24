@@ -6,6 +6,7 @@ import { Building } from "@/lib/models/Building";
 import { OtherSection } from "@/lib/models/OtherSection";
 import { RowHouse } from "@/lib/models/RowHouse";
 import { OtherCost } from "@/lib/models/Xsite/OtherCost";
+import { Watchman } from "@/lib/models/Xsite/Watchman";
 import { OtherCostActivity } from "@/lib/models/Xsite/otherCost-activity";
 import {
   safeRedisGetCache,
@@ -124,6 +125,19 @@ export const POST = async (req: NextRequest) => {
       }
     }
 
+    // A watchman's salary must name a watchman of this project and the month it is for
+    for (const entry of otherCostEntries) {
+      if (entry.watchmanId === undefined) continue;
+      const known = Types.ObjectId.isValid(String(entry.watchmanId))
+        && await Watchman.exists({ _id: String(entry.watchmanId), projectId });
+      if (!known || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.salaryMonth))) {
+        return NextResponse.json(
+          { success: false, message: "Choose the project's watchman and the salary month" },
+          { status: 400 }
+        );
+      }
+    }
+
     // Who paid, when the project has a partnership — checked before anything is written
     const attribution = await resolvePaymentAttribution(projectId, body.paidBy);
     if (!attribution.ok) {
@@ -175,6 +189,7 @@ export const POST = async (req: NextRequest) => {
         entityId,
         entityModel,
         projectId,
+        ...(entry.watchmanId ? { watchmanId: entry.watchmanId, salaryMonth: entry.salaryMonth } : {}),
       };
     });
 

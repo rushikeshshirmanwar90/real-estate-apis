@@ -90,6 +90,16 @@ const OtherCostSchema = new Schema(
       type: String,
       required: false,
     },
+    // Set when this is a watchman's salary: who, and for which month ("2026-12")
+    watchmanId: {
+      type: Schema.Types.ObjectId,
+      ref: "Watchman",
+      required: false,
+    },
+    salaryMonth: {
+      type: String,
+      required: false,
+    },
     addedAt: {
       type: Date,
       default: Date.now,
